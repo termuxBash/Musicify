@@ -447,6 +447,98 @@ def index():
     return render_template('yt.html', api_prefix=url_for("youtube.index").rstrip("/"))
 
 
+@youtube_bp.route("/library")
+def library():
+    from core.history_db import get_active_table, get_connection, init_db, create_table
+
+    init_db()
+    table = _validate_table_name(get_active_table())
+    create_table(table)
+
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT h.song_name, h.song_id, h.number_of_listens,
+                   s.track_name, s.artist_name, s.album_name
+            FROM "{table}" AS h
+            LEFT JOIN songs AS s ON s.id = h.song_pk
+            ORDER BY h.number_of_listens DESC, h.id DESC
+            """
+        ).fetchall()
+        album_rows = conn.execute(
+            """
+            SELECT album_name
+            FROM songs
+            WHERE album_name IS NOT NULL AND TRIM(album_name) <> ''
+            """
+        ).fetchall()
+
+    artist_groups = {}
+    album_groups = {}
+    for row in rows:
+        song = {
+            "title": row["track_name"] or row["song_name"],
+            "videoId": row["song_id"],
+            "listens": row["number_of_listens"],
+        }
+        artist = (row["artist_name"] or "").strip()
+        album = (row["album_name"] or "").strip()
+        if artist:
+            artist_groups.setdefault(artist, []).append(song)
+        if album:
+            album_groups.setdefault(album, []).append(song)
+
+    album_song_counts = {}
+    for row in album_rows:
+        key = row["album_name"].strip().casefold()
+        album_song_counts[key] = album_song_counts.get(key, 0) + 1
+
+    return jsonify({
+        "artists": [
+            {"name": name, "song_count": len(songs), "songs": songs}
+            for name, songs in artist_groups.items()
+        ],
+        "albums": [
+            {
+                "name": name,
+                "song_count": album_song_counts.get(name.casefold(), len(songs)),
+                "songs": songs,
+            }
+            for name, songs in album_groups.items()
+        ],
+    })
+
+
+@youtube_bp.route("/artist_metadata")
+def artist_metadata():
+    name = request.args.get("name", "").strip()
+    if not name:
+        return jsonify({"error": "Artist name is required"}), 400
+
+    try:
+        response = requests.get(
+            "https://api.deezer.com/search/artist",
+            params={"q": name, "limit": 1},
+            timeout=10,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("Could not fetch Deezer artist metadata for %s: %s", name, error)
+        return jsonify({"error": "Deezer artist details unavailable"}), 502
+
+    artists = payload.get("data") if isinstance(payload, dict) else None
+    artist = artists[0] if isinstance(artists, list) and artists else None
+    if not artist:
+        return jsonify({"error": "No matching Deezer artist found"}), 404
+
+    return jsonify({
+        "picture_medium": artist.get("picture_medium"),
+        "nb_fans": artist.get("nb_fans", artist.get("nb_fan")),
+        "total": payload.get("total"),
+    })
+
+
 # ---------------- HISTORY ROUTES ----------------
 
 @youtube_bp.route('/hist')

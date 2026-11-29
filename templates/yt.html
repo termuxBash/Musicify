@@ -46,10 +46,202 @@
     <script>
         const API_PREFIX = "{{ api_prefix }}";
         const resultsGrid = document.getElementById("results");
+        let currentView = "library";
+        let libraryData;
+        let libraryError;
+        const libraryReady = fetch(API_PREFIX + "/library")
+            .then(async (response) => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Could not load listening history.");
+                libraryData = data;
+            })
+            .catch((error) => {
+                libraryError = error;
+            });
+
+        function createLibraryPanel(title, entries, type) {
+            const panel = document.createElement("section");
+            panel.className = "library-panel";
+
+            const heading = document.createElement("h2");
+            heading.textContent = title;
+            panel.appendChild(heading);
+
+            const cards = document.createElement("div");
+            cards.className = "library-cards";
+            panel.appendChild(cards);
+
+            if (!entries.length) {
+                const empty = document.createElement("p");
+                empty.className = "library-empty";
+                empty.textContent = "No " + title.toLowerCase() + " in your listening history yet.";
+                cards.appendChild(empty);
+                return panel;
+            }
+
+            entries.forEach((entry) => {
+                const card = document.createElement("article");
+                card.className = "library-card";
+
+                const header = document.createElement("div");
+                header.className = "library-card-header";
+                const image = document.createElement("img");
+                image.className = "library-art";
+                image.alt = "";
+                image.hidden = true;
+                header.appendChild(image);
+
+                const details = document.createElement("div");
+                details.className = "library-card-details";
+                const titleRow = document.createElement("div");
+                titleRow.className = "library-title-row";
+                const name = document.createElement("h3");
+                name.textContent = entry.name;
+                const count = document.createElement("span");
+                count.className = "library-count";
+                count.textContent = entry.song_count + " / —";
+                titleRow.append(name, count);
+                details.appendChild(titleRow);
+
+                const subtitle = document.createElement("p");
+                subtitle.className = "library-subtitle";
+                subtitle.textContent = type === "artist" ? "Fans: —" : "Genre unavailable";
+                details.appendChild(subtitle);
+                header.appendChild(details);
+                card.appendChild(header);
+
+                const songList = document.createElement("ul");
+                songList.className = "library-song-list";
+                entry.songs.forEach((song) => {
+                    const item = document.createElement("li");
+                    const songMain = document.createElement("div");
+                    songMain.className = "library-song-main";
+                    const playButton = document.createElement("button");
+                    playButton.type = "button";
+                    playButton.className = "library-track-play queue-icon-btn";
+                    playButton.title = "Play song";
+                    playButton.setAttribute("aria-label", "Play " + song.title);
+                    const thumbnail = document.createElement("img");
+                    thumbnail.className = "library-track-thumbnail";
+                    thumbnail.src = "https://i.ytimg.com/vi/" +
+                        encodeURIComponent(song.videoId) + "/default.jpg";
+                    thumbnail.alt = "";
+                    thumbnail.loading = "lazy";
+                    playButton.appendChild(thumbnail);
+                    const overlay = document.createElement("span");
+                    overlay.className = "library-play-overlay";
+                    overlay.innerHTML = queueButtonSvg();
+                    playButton.appendChild(overlay);
+                    playButton.addEventListener("click", () => {
+                        addToQueue({
+                            kind: "video",
+                            title: song.title,
+                            videoId: song.videoId,
+                            thumbnail: "https://img.youtube.com/vi/" +
+                                encodeURIComponent(song.videoId) + "/hqdefault.jpg"
+                        }, playButton);
+                    });
+                    const songTitle = document.createElement("span");
+                    songTitle.textContent = song.title;
+                    songMain.append(playButton, songTitle);
+                    const listens = document.createElement("span");
+                    listens.className = "library-listens";
+                    listens.textContent = song.listens + " listens";
+                    item.append(songMain, listens);
+                    songList.appendChild(item);
+                });
+                card.appendChild(songList);
+                cards.appendChild(card);
+
+                if (type === "artist") {
+                    loadArtistDetails(entry, image, subtitle, count);
+                } else {
+                    loadAlbumDetails(entry, image, subtitle, count);
+                }
+            });
+            return panel;
+        }
+
+        async function loadArtistDetails(entry, image, subtitle, count) {
+            try {
+                const searchUrl = new URL(API_PREFIX + "/artist_metadata", window.location.origin);
+                searchUrl.searchParams.set("name", entry.name);
+                const response = await fetch(searchUrl);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Deezer artist details unavailable");
+                if (data.picture_medium) {
+                    image.src = data.picture_medium;
+                    image.hidden = false;
+                }
+                const fanCount = Number(data.nb_fans);
+                subtitle.textContent = Number.isFinite(fanCount)
+                    ? "Fans: " + fanCount.toLocaleString()
+                    : "Fans unavailable";
+                if (Number.isFinite(data.total)) {
+                    count.textContent = entry.song_count + " / " + data.total.toLocaleString();
+                } else {
+                    count.title = "Deezer did not return a total";
+                }
+            } catch (error) {
+                subtitle.textContent = error.message || "Deezer details unavailable";
+            }
+        }
+
+        async function loadAlbumDetails(entry, image, subtitle, count) {
+            try {
+                const searchUrl = new URL("https://itunes.apple.com/search");
+                searchUrl.search = new URLSearchParams({ term: entry.name, entity: "album", limit: "1" });
+                const response = await fetch(searchUrl);
+                if (!response.ok) throw new Error("iTunes album search failed.");
+                const data = await response.json();
+                const album = data.results?.[0];
+                if (!album) {
+                    subtitle.textContent = "iTunes album details unavailable";
+                    return;
+                }
+                if (album.artworkUrl100) {
+                    image.src = album.artworkUrl100.replace(/100x100bb(?=([.-]|$))/, "600x600bb");
+                    image.hidden = false;
+                }
+                subtitle.textContent = album.primaryGenreName || "Genre unavailable";
+                if (Number.isFinite(Number(album.trackCount))) {
+                    count.textContent = entry.song_count + " / " + Number(album.trackCount).toLocaleString();
+                }
+            } catch (error) {
+                subtitle.textContent = "iTunes details unavailable";
+            }
+        }
+
+        async function renderLibrary(message = "") {
+            await libraryReady;
+            if (currentView !== "library") return;
+            resultsGrid.replaceChildren();
+            if (message) {
+                const notice = document.createElement("p");
+                notice.className = "library-notice";
+                notice.textContent = message;
+                resultsGrid.appendChild(notice);
+            }
+            if (libraryError) {
+                const error = document.createElement("p");
+                error.className = "library-notice";
+                error.textContent = libraryError.message;
+                resultsGrid.appendChild(error);
+            }
+            const artists = libraryData?.artists || [];
+            const albums = libraryData?.albums || [];
+            resultsGrid.append(
+                createLibraryPanel("Artists", artists, "artist"),
+                createLibraryPanel("Albums", albums, "album")
+            );
+        }
+
+        renderLibrary();
 
         /* SEARCH */
         document.getElementById("searchForm").onsubmit = async (e) => {
             e.preventDefault();
+            currentView = "search";
             resultsGrid.innerHTML = "Searching...";
             const res = await fetch(API_PREFIX + "/search", { method: "POST", body: new FormData(e.target) });
             const songs = await res.json();
@@ -58,7 +250,8 @@
                 return;
             }
             if (!songs.length) {
-                resultsGrid.textContent = "No results found.";
+                currentView = "library";
+                await renderLibrary("No results found.");
                 return;
             }
             resultsGrid.innerHTML = songs.map(s => s.kind === "playlist" ? `
@@ -95,6 +288,7 @@
                 return;
             }
 
+            currentView = "search";
             const previousLabel = btn.textContent;
             btn.disabled = true;
             btn.textContent = "⌛";

@@ -1383,6 +1383,177 @@ body.center-player-page .main.shift {
   overflow: visible;
 }
 
+.library-panel {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.library-panel > h2 {
+  margin: 0 0 12px;
+}
+
+.library-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.library-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+
+.library-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.library-art {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #292929;
+}
+
+.library-card-details {
+  min-width: 0;
+  flex: 1;
+}
+
+.library-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.library-title-row h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-count,
+.library-subtitle,
+.library-listens {
+  color: #aaa;
+  font-size: 0.8rem;
+}
+
+.library-count {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.library-subtitle {
+  margin: 4px 0 0;
+}
+
+.library-song-list {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-song-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.library-song-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.library-song-main > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-track-play.queue-icon-btn {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.library-track-play.queue-icon-btn:hover {
+  background: transparent;
+}
+
+.library-track-thumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.library-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0007;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.library-track-play:hover .library-play-overlay,
+.library-track-play:focus-visible .library-play-overlay,
+.library-track-play.status-loading .library-play-overlay,
+.library-track-play.status-done .library-play-overlay {
+  opacity: 1;
+}
+
+.library-track-play.status-loading .library-play-overlay,
+.library-track-play.status-done .library-play-overlay {
+  background: #0008;
+}
+
+.library-track-play.queue-icon-btn .qi-play {
+  width: 18px;
+  height: 18px;
+}
+
+.library-track-play.queue-icon-btn .status-icon {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+}
+
+.library-listens {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.library-empty,
+.library-notice {
+  color: #aaa;
+}
+
 /* ==========================================================================
    6. BUTTONS & INTERACTION CONTROLS
    ========================================================================== */

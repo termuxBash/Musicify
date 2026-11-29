@@ -3,7 +3,84 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from apps.yt import routes
+from core import history_db
 from services import yt_service
+
+
+def test_library_groups_history_tracks_with_listen_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    history_db.set_active_table("history")
+
+    tracks = [
+        ("abcdefghijk", "Song One", "Imagine Dragons", "Album One", 4),
+        ("12345678901", "Song Two", "Imagine Dragons", "Album One", 2),
+    ]
+    for video_id, title, artist, album, listens in tracks:
+        history_db.add_entry("history", title, video_id, number_of_listens=listens)
+        history_db.upsert_song(
+            video_id,
+            title,
+            track_name=title,
+            artist_name=artist,
+            album_name=album,
+        )
+
+    history_db.upsert_song(
+        "QWERTYUIOP1",
+        "Catalog-only song",
+        track_name="Catalog-only song",
+        artist_name="Imagine Dragons",
+        album_name="Album One",
+    )
+
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    response = app.test_client().get("/youtube/library")
+
+    assert response.status_code == 200
+    artist = response.json["artists"][0]
+    assert artist["name"] == "Imagine Dragons"
+    assert artist["song_count"] == 2
+    assert [song["title"] for song in artist["songs"]] == ["Song One", "Song Two"]
+    assert [song["listens"] for song in artist["songs"]] == [4, 2]
+
+    album = response.json["albums"][0]
+    assert album["name"] == "Album One"
+    assert album["song_count"] == 3
+    assert [song["title"] for song in album["songs"]] == ["Song One", "Song Two"]
+
+
+def test_artist_metadata_proxies_deezer_results(monkeypatch):
+    artist_response = Mock()
+    artist_response.json.return_value = {
+        "total": 18,
+        "data": [{
+            "id": 416239,
+            "picture_medium": "https://cdn.example/artist.jpg",
+            "nb_fan": 9575705,
+        }]
+    }
+    deezer_get = Mock(return_value=artist_response)
+    monkeypatch.setattr(routes.requests, "get", deezer_get)
+
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    response = app.test_client().get(
+        "/youtube/artist_metadata?name=Imagine%20Dragons"
+    )
+
+    assert response.status_code == 200
+    assert response.json == {
+        "picture_medium": "https://cdn.example/artist.jpg",
+        "nb_fans": 9575705,
+        "total": 18,
+    }
+    assert deezer_get.call_args_list[0].kwargs["params"] == {
+        "q": "Imagine Dragons",
+        "limit": 1,
+    }
+    deezer_get.assert_called_once()
 
 
 def test_enqueue_reports_radio_ownership_before_resolving_song(monkeypatch):
