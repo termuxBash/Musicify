@@ -1575,6 +1575,8 @@ function formatPlaybackTime(seconds) {
 let playbackTimeline = null;
 const PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS = 1000;
 let renderedQueueSignature = null;
+let cachedLyricsLines = [];
+let cachedLyricsHash = null;
 
 function getLyricIndexAtTime(lines, elapsedSeconds) {
   let activeIndex = null;
@@ -1761,7 +1763,11 @@ window.addEventListener("resize", refreshPlayingTitleTicker);
 
 async function updateStats() {
   try {
-    const res = await fetch("/stats");
+    const statsUrl = new URL("/stats", window.location.origin);
+    if (cachedLyricsHash) {
+      statsUrl.searchParams.set("lyricshash", cachedLyricsHash);
+    }
+    const res = await fetch(statsUrl);
     if (!res.ok) {
       throw new Error(`Stats request failed with status ${res.status}`);
     }
@@ -1775,7 +1781,14 @@ async function updateStats() {
         : duration !== null && elapsed !== null
           ? Math.max(0, duration - elapsed)
           : null;
-    const lines = Array.isArray(data.lyrics) ? data.lyrics : [];
+    let lines = cachedLyricsLines;
+    if (Array.isArray(data.lyrics)) {
+      cachedLyricsLines = data.lyrics;
+      lines = cachedLyricsLines;
+    }
+    if (typeof data.lyrics_hash === "string") {
+      cachedLyricsHash = data.lyrics_hash;
+    }
     playbackTimeline = {
       elapsed: typeof elapsed === "number" ? elapsed : 0,
       duration: typeof duration === "number" ? duration : 0,

@@ -2,6 +2,8 @@
 This module defines the Flask routes that provide real-time system statistics and player status information to the front.
 It has endpoints for retrieving CPU usage, current volume, queue status, now playing details, autoplay and lyrics settings, as well as toggling autoplay and lyrics display.
 It also includes routes for managing playlists and removing songs from the queue."""
+import hashlib
+import json
 import logging
 import os
 import random
@@ -47,6 +49,59 @@ def _validated_playlist_name(playlist):
     if not re.fullmatch(r"[A-Za-z0-9 _-]+", name):
         raise ValueError("invalid playlist name")
     return name
+
+
+def _public_song_info(song, include_radio_url=False):
+    if not isinstance(song, dict):
+        return None
+
+    fields = (
+        "title",
+        "thumbnail",
+        "videoId",
+        "_precache_status",
+    )
+    public = {
+        field: song[field]
+        for field in fields
+        if field in song
+    }
+
+    for field in (
+        "station",
+        "name",
+        "song",
+        "artist",
+        "favicon",
+        "genre",
+        "bitrate",
+        "stream_title",
+        "metadata_available",
+    ):
+        if field in song:
+            public[field] = song[field]
+
+    if include_radio_url and isinstance(song.get("url"), str):
+        public["url"] = song["url"]
+
+    return public
+
+
+def _lyrics_payload_hash(lyrics_title, lyrics_source, lyrics_local_path, lyrics_video_id, lyrics):
+    payload = {
+        "title": lyrics_title,
+        "source": lyrics_source,
+        "local_path": lyrics_local_path,
+        "video_id": lyrics_video_id,
+        "lyrics": lyrics,
+    }
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 @stats_bp.route("/stats")
@@ -112,6 +167,20 @@ def stats():
             "lyrics_source": None,
         })
 
+    lyrics_payload_hash = _lyrics_payload_hash(
+        lyrics_title,
+        lyrics_state.get("lyrics_source"),
+        lyrics_local_path,
+        lyrics_video_id,
+        lyrics_state.get("lyrics", []),
+    )
+    if request.args.get("lyricshash") == lyrics_payload_hash:
+        lyrics_state = {
+            key: value
+            for key, value in lyrics_state.items()
+            if key != "lyrics"
+        }
+
     return jsonify({
         "cpu": int(round(psutil.cpu_percent())),
         "volume": volume,
@@ -120,8 +189,12 @@ def stats():
         "radio_playback_error": getattr(current_app, "radio_playback_error", None),
         "bose_is_on": bose.get("is_on", False) if bose else False,
         "bose_power_state": bose.get("power_state", "disconnected") if bose else "disconnected",
-        "queue": list(player_status.get("queue", [])),
-        "now_playing": current_song,
+        "queue": [
+            public_song
+            for song in player_status.get("queue", [])
+            if (public_song := _public_song_info(song)) is not None
+        ],
+        "now_playing": _public_song_info(current_song, include_radio_url=radio_is_active),
         "is_playing": is_playing,
         "playback_elapsed": player_status.get("playback_elapsed"),
         "current_duration": player_status.get("current_duration"),
@@ -129,6 +202,7 @@ def stats():
         "autoplay_enabled": player_status.get("autoplay_enabled", False),
         "incogni_mode": current_app.incogni_mode,
         "show_lyrics": show_lyrics,
+        "lyrics_hash": lyrics_payload_hash,
         **lyrics_state,
     })
 @stats_bp.route("/toggle_lyrics", methods=["POST"])

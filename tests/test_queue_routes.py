@@ -1,5 +1,8 @@
-from flask import Flask
+from types import SimpleNamespace
 
+from flask import Flask, jsonify
+
+import core.stats as stats_module
 from core.stats import stats_bp
 
 
@@ -51,6 +54,66 @@ def test_queue_mutations_read_indexes_from_json_body():
     assert app.playback.removed_indexes == [2]
     assert app.playback.front_indexes == [3]
     assert app.playback.reordered_indexes == [(1, 4)]
+
+
+def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
+    app = Flask(__name__)
+    app.player = SimpleNamespace(status=lambda: {
+        "queue": [{
+            "title": "Queued song",
+            "thumbnail": "https://example.com/thumb.jpg",
+            "videoId": "video-123",
+            "url": "https://googlevideo.example/secret-stream",
+            "source_url": "https://youtube.example/watch?v=video-123",
+            "stream_headers": {"User-Agent": "secret-agent"},
+            "cache_path": "/private/cache/song.m4a",
+            "_precache_status": "ready",
+        }],
+        "current_song": {
+            "title": "Current song",
+            "thumbnail": "https://example.com/current.jpg",
+            "videoId": "video-456",
+            "url": "https://googlevideo.example/current-secret",
+            "source_url": "https://youtube.example/watch?v=video-456",
+            "stream_headers": {"Referer": "https://youtube.example/"},
+            "cache_path": "/private/cache/current.m4a",
+        },
+        "playing": True,
+        "autoplay_enabled": False,
+        "playback_elapsed": 12,
+        "current_duration": 180,
+        "playback_remaining": 168,
+    })
+    app.playback = SimpleNamespace(owner="youtube")
+    app.lyrics_service = SimpleNamespace(
+        enabled=False,
+        song_start_time=None,
+        reset=lambda *args, **kwargs: None,
+        get_lyrics_state=lambda *args, **kwargs: {},
+    )
+    app.incogni_mode = False
+    app.last_known_title = None
+    app.register_blueprint(stats_bp)
+    monkeypatch.setattr(
+        stats_module,
+        "get_status",
+        lambda: jsonify({"volume": 30, "is_on": True, "power_state": "on"}),
+    )
+
+    response = app.test_client().get("/stats")
+
+    assert response.status_code == 200
+    assert response.json["queue"] == [{
+        "title": "Queued song",
+        "thumbnail": "https://example.com/thumb.jpg",
+        "videoId": "video-123",
+        "_precache_status": "ready",
+    }]
+    assert response.json["now_playing"] == {
+        "title": "Current song",
+        "thumbnail": "https://example.com/current.jpg",
+        "videoId": "video-456",
+    }
 
 
 def test_queue_mutations_reject_missing_or_invalid_indexes():
