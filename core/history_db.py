@@ -955,12 +955,24 @@ def delete_entry(table_name, row_id):
 
 
 def delete_table(table_name):
-    """Delete an entire table (cannot delete default 'history' or 'extra_data')."""
+    """Delete a registered history table, never a core or system table."""
     clean = _safe_table(table_name)
-    if clean in ("history", "extra_data", "gemini_usage"):
+    if clean in (
+        "history",
+        "extra_data",
+        "gemini_usage",
+        "songs",
+        "history_tables",
+    ):
         return False
 
     with get_connection() as conn:
+        registered = conn.execute(
+            "SELECT 1 FROM history_tables WHERE table_name = ?",
+            (clean,),
+        ).fetchone()
+        if registered is None:
+            return False
         conn.execute(f'DROP TABLE IF EXISTS "{clean}";')
         conn.execute("DELETE FROM history_tables WHERE table_name = ?", (clean,))
         conn.commit()

@@ -54,6 +54,43 @@ def test_get_all_tables_uses_registered_tables(tmp_path, monkeypatch):
     assert "unregistered_table" not in tables
 
 
+def test_delete_table_only_drops_registered_history_tables(tmp_path, monkeypatch):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    history_db.create_table("registered_playlist")
+    with history_db.get_connection() as conn:
+        conn.execute("CREATE TABLE unregistered_table (id INTEGER)")
+        conn.commit()
+
+    assert not history_db.delete_table("songs")
+    assert not history_db.delete_table("history_tables")
+    assert not history_db.delete_table("unregistered_table")
+
+    with history_db.get_connection() as conn:
+        remaining_tables = {
+            row["name"]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+    assert {
+        "songs",
+        "history_tables",
+        "unregistered_table",
+        "registered_playlist",
+    } <= remaining_tables
+
+    assert history_db.delete_table("registered_playlist")
+    with history_db.get_connection() as conn:
+        remaining_tables = {
+            row["name"]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+    assert "registered_playlist" not in remaining_tables
+
+
 def test_history_entry_links_to_canonical_song(tmp_path, monkeypatch):
     monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
     monkeypatch.setattr(history_db, "LASTFM_KEY", "", raising=False)

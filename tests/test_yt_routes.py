@@ -23,6 +23,24 @@ def test_index_renders_requested_search_query():
     assert b'value="Frank &amp; Nancy"' in response.data
 
 
+def test_delete_table_route_cannot_drop_core_songs_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    response = app.test_client().post(
+        "/youtube/hist/api/delete_table",
+        json={"table_name": "songs"},
+    )
+
+    assert response.status_code == 400
+    with history_db.get_connection() as conn:
+        assert conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='songs'"
+        ).fetchone()
+
+
 def test_library_groups_history_tracks_with_listen_counts(tmp_path, monkeypatch):
     monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
     history_db.init_db()
