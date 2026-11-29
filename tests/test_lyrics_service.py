@@ -55,8 +55,21 @@ class LyricsServiceTests(unittest.TestCase):
             song_start_time = None
             lyrics_effort = "GEMINI"
 
-            def reset(self, title, max_effort=None):
-                self.reset_args = (title, max_effort)
+            def reset(
+                self,
+                title,
+                max_effort=None,
+                local_path=None,
+                video_id=None,
+                incognito_mode=False,
+            ):
+                self.reset_args = (
+                    title,
+                    max_effort,
+                    local_path,
+                    video_id,
+                    incognito_mode,
+                )
 
             def get_lyrics_state(self, source="online"):
                 self.offset_source = source
@@ -65,14 +78,17 @@ class LyricsServiceTests(unittest.TestCase):
         app = Flask(__name__)
         app.register_blueprint(stats_bp)
         app.player = SimpleNamespace(status=lambda: {
-            "current_song": {"title": "Local song"},
+            "current_song": {
+                "title": "Local song",
+                "url": "/music/local-song.mp3",
+            },
             "queue": [],
             "playing": True,
             "autoplay_enabled": False,
         })
         app.playback = SimpleNamespace(owner="local")
         app.lyrics_service = FakeLyricsService()
-        app.incogni_mode = False
+        app.incogni_mode = True
         app.last_known_title = None
         get_status.return_value = SimpleNamespace(
             get_json=lambda: {"volume": 0, "is_on": False, "power_state": "off"}
@@ -81,7 +97,10 @@ class LyricsServiceTests(unittest.TestCase):
         response = app.test_client().get("/stats")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(app.lyrics_service.reset_args, ("Local song", "LRCLIB"))
+        self.assertEqual(
+            app.lyrics_service.reset_args,
+            ("Local song", "LRCLIB", "/music/local-song.mp3", None, True),
+        )
         self.assertEqual(app.lyrics_service.offset_source, "local")
         self.assertEqual(app.lyrics_service.lyrics_effort, "GEMINI")
         self.assertEqual(response.json["lyrics_effort"], "GEMINI")
@@ -423,6 +442,24 @@ class LyricsServiceTests(unittest.TestCase):
         self.assertEqual(result, "Konnichiwa | Hello\nSekai | World")
         call_kwargs = mock_client.models.generate_content.call_args
         self.assertIn("romanized lyrics | English translation", call_kwargs.kwargs["contents"])
+
+    @patch("services.lyrics_service.settings.GEMINI_API_KEY", "test-key")
+    @patch("services.lyrics_service.genai.Client")
+    @patch("services.lyrics_service.log_gemini_usage")
+    def test_incognito_romanization_skips_usage_logging(
+        self, mock_log_usage, mock_client_cls
+    ):
+        mock_client = MagicMock()
+        mock_client_cls.return_value = mock_client
+        mock_response = MagicMock()
+        mock_response.text = "Romanized | English"
+        mock_response.usage_metadata = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+
+        result = romanize_lyrics("こんにちは", record_usage=False)
+
+        self.assertEqual(result, "Romanized | English")
+        mock_log_usage.assert_not_called()
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
     @patch("services.lyrics_service.LASTFM_KEY", "test-key")

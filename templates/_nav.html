@@ -3,7 +3,7 @@
 <nav>
     <div class="menu-toggle" onclick="toggleMenu()">☰</div>
     <a href="/" style="text-decoration:none;">
-        <h3 style="color:var(--spotify-green); margin:0;">{{ page_title }}</h3>
+        <h3 style="color:var(--spotify-green); margin:0;">{{ nav_title|default(page_title) }}</h3>
     </a>
 
     <div class="nav-settings">

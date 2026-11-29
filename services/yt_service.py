@@ -14,6 +14,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 from core import settings
 from core.history_db import is_blacklisted_rick_roll, record_rick_roll_timestamp
+from ytmusicapi import YTMusic
 
 logger = logging.getLogger(__name__)
 YOUTUBE_API_KEYS = [
@@ -257,6 +258,112 @@ class YTService:
 
 
     def get_youtube_search_results(query, max_results=12):
+        try:
+            search_results = YTMusic().search(query)
+            items = []
+            for result in search_results or []:
+                if not isinstance(result, dict):
+                    continue
+                video_id = result.get("videoId")
+                result_type = str(result.get("resultType") or "").lower()
+                category = result.get("category") or ""
+                kind = {
+                    "song": "video",
+                    "video": "video",
+                    "music_video": "video",
+                    "album": "album",
+                    "artist": "artist",
+                    "playlist": "playlist",
+                }.get(result_type)
+                title = result.get("title") or result.get("artist")
+                browse_id = result.get("browseId")
+                if not kind:
+                    category_key = str(result.get("category") or "").casefold()
+                    if "artist" in category_key:
+                        kind = "artist"
+                    elif "album" in category_key:
+                        kind = "album"
+                    elif "playlist" in category_key:
+                        kind = "playlist"
+                    else:
+                        kind = "video" if video_id else "other"
+                playlist_id = result.get("playlistId") or (
+                    browse_id if kind == "playlist" else None
+                )
+                if not title or not (video_id or browse_id or playlist_id):
+                    continue
+
+                thumbnail = _youtube_thumbnail(result) or (
+                    f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"
+                    if video_id else ""
+                )
+                artists = result.get("artists") or []
+                channel = result.get("author") or result.get("artist") or ", ".join(
+                    artist.get("name", "")
+                    for artist in artists
+                    if isinstance(artist, dict) and artist.get("name")
+                )
+                items.append({
+                    "kind": kind,
+                    "id": {"videoId": video_id} if video_id else {},
+                    "snippet": {
+                        "title": title,
+                        "thumbnails": {"high": {"url": thumbnail}},
+                        "channelTitle": channel,
+                    },
+                    "title": title,
+                    "thumbnail": thumbnail,
+                    "videoId": video_id,
+                    "artists": artists,
+                    "album": result.get("album"),
+                    "year": result.get("year"),
+                    "duration": result.get("duration") or "",
+                    "resultType": result_type,
+                    "category": category,
+                    "browseId": browse_id,
+                    "playlistId": playlist_id,
+                    "views": (
+                        result.get("views")
+                        or result.get("viewCount")
+                        or result.get("view_count")
+                    ),
+                })
+
+            if items:
+                category_priority = {
+                    "song": 1,
+                    "songs": 1,
+                    "album": 2,
+                    "albums": 2,
+                    "video": 3,
+                    "videos": 3,
+                    "playlist": 4,
+                    "playlists": 4,
+                    "community playlists": 4,
+                    "artist": 5,
+                    "artists": 5,
+                }
+
+                def search_order(item):
+                    category = str(item.get("category") or "").casefold()
+                    if category.startswith("top result"):
+                        return 0
+                    result_type = item.get("resultType")
+                    return category_priority.get(
+                        result_type,
+                        category_priority.get(category, 6),
+                    )
+
+                items.sort(key=search_order)
+                return {"items": items}, 200
+            logger.info("YT Music returned no usable results for query %r; trying YouTube API.", query)
+        except Exception:
+            logger.warning(
+                "YT Music search failed for query %r; trying YouTube API.",
+                query,
+                exc_info=True,
+            )
+
         fields_filter = "items(id/videoId,snippet(title,thumbnails/high/url,channelTitle))"
         url = "https://www.googleapis.com/youtube/v3/search"
         
@@ -322,7 +429,9 @@ class YTService:
         # Filter out blacklisted items (dQw4w9WgXcQ not accompanied by 'Never Gonna Give You Up')
         items = [
             item for item in items
-            if not is_blacklisted_rick_roll(item.get("id", {}).get("videoId"), query)
+            if item.get("id", {}).get("videoId")
+            and item.get("snippet", {}).get("title")
+            and not is_blacklisted_rick_roll(item.get("id", {}).get("videoId"), query)
             and not is_blacklisted_rick_roll(item.get("id", {}).get("videoId"), item.get("snippet", {}).get("title"))
         ]
         if not items:

@@ -13,6 +13,8 @@ from services.lastfm_service import resolve_track
 import logging
 import random
 import requests # type: ignore
+from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicError
 from google import genai  # type: ignore
 from google.genai import types as genai_types  # type: ignore
 
@@ -21,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Allowlist pattern: only alphanumeric + underscores, must not be empty
 _TABLE_NAME_RE = re.compile(r'^[A-Za-z0-9_]+$')
+_YT_MUSIC_BROWSE_ID_RE = re.compile(r"^MPRE[A-Za-z0-9_-]+$")
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,}$")
 _BARE_PLAYLIST_ID_RE = re.compile(
@@ -49,6 +52,140 @@ def _youtube_ids_from_query(query):
     )
 
 
+def _format_duration(duration_ms):
+    try:
+        seconds = max(0, int(duration_ms) // 1000)
+    except (TypeError, ValueError):
+        return ""
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _get_history_songs(*, artist_name=None, album_name=None):
+    from core.history_db import create_table, get_active_table, get_connection, init_db
+
+    init_db()
+    table = _validate_table_name(get_active_table())
+    create_table(table)
+    conditions = []
+    params = []
+    if artist_name is not None:
+        conditions.append("LOWER(TRIM(s.artist_name)) = LOWER(TRIM(?))")
+        params.append(artist_name)
+    if album_name is not None:
+        conditions.append("LOWER(TRIM(s.album_name)) = LOWER(TRIM(?))")
+        params.append(album_name)
+    where_clause = " AND ".join(conditions) if conditions else "1 = 1"
+
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT h.song_name, h.song_id, h.number_of_listens,
+                   s.track_name, s.duration_ms
+            FROM "{table}" AS h
+            LEFT JOIN songs AS s ON s.id = h.song_pk
+            WHERE {where_clause}
+            ORDER BY h.number_of_listens DESC, h.id DESC
+            """,
+            params,
+        ).fetchall()
+    return [
+        {
+            "title": row["track_name"] or row["song_name"],
+            "videoId": row["song_id"],
+            "listens": row["number_of_listens"],
+            "duration": _format_duration(row["duration_ms"]),
+        }
+        for row in rows
+    ]
+
+
+def _ytmusic_thumbnail(item):
+    thumbnails = item.get("thumbnails") or []
+    return thumbnails[-1].get("url", "") if thumbnails else ""
+
+
+def _ytmusic_track(item, fallback_thumbnail=""):
+    video_id = item.get("videoId")
+    title = item.get("title")
+    if not video_id or not title:
+        return None
+    duration = item.get("duration") or ""
+    if not duration and item.get("duration_seconds") is not None:
+        duration = _format_duration(item["duration_seconds"] * 1000)
+    return {
+        "title": title,
+        "videoId": video_id,
+        "thumbnail": _ytmusic_thumbnail(item) or fallback_thumbnail,
+        "duration": duration,
+        "artists": item.get("artists") or [],
+        "album": item.get("album"),
+    }
+
+
+def _ytmusic_artist_sections(artist):
+    sections = (
+        ("Top Songs", "tracks", "songs"),
+        ("Albums", "albums", "albums"),
+        ("Singles & EPs", "albums", "singles"),
+        ("Videos", "tracks", "videos"),
+        ("Featured On", "playlists", "featured_on"),
+        ("Related Artists", "artists", "related"),
+    )
+    result = []
+    for title, section_type, key in sections:
+        source = artist.get(key) or {}
+        raw_items = source.get("results") or []
+        items = []
+        for item in raw_items:
+            if section_type == "tracks":
+                track = _ytmusic_track(item)
+                if track:
+                    items.append(track)
+            elif section_type == "albums":
+                album_title = item.get("title")
+                if album_title:
+                    items.append({
+                        "title": album_title,
+                        "browseId": item.get("browseId", ""),
+                        "year": item.get("year", ""),
+                        "thumbnail": _ytmusic_thumbnail(item),
+                    })
+            elif section_type == "playlists":
+                playlist_title = item.get("title")
+                if playlist_title:
+                    items.append({
+                        "title": playlist_title,
+                        "browseId": item.get("browseId", ""),
+                        "thumbnail": _ytmusic_thumbnail(item),
+                    })
+            else:
+                artist_name = item.get("artist") or item.get("title")
+                if artist_name:
+                    items.append({
+                        "title": artist_name,
+                        "browseId": item.get("browseId", ""),
+                        "thumbnail": _ytmusic_thumbnail(item),
+                    })
+        if items:
+            result.append({"title": title, "type": section_type, "items": items})
+    return result
+
+
+def _find_ytmusic_result(client, query, filter_type, name_field, browse_id=None):
+    if browse_id and _YT_MUSIC_BROWSE_ID_RE.fullmatch(browse_id):
+        return {"browseId": browse_id}
+    results = client.search(query, filter=filter_type, limit=20)
+    if not results:
+        return None
+    return next(
+        (
+            item for item in results
+            if (item.get(name_field) or "").casefold() == query.casefold()
+        ),
+        results[0],
+    )
+
+
 def _validate_table_name(name):
     """Return sanitised table name or raise ValueError if invalid.
 
@@ -63,12 +200,6 @@ def _validate_table_name(name):
 
 # Blueprint setup
 youtube_bp = Blueprint('youtube', __name__, template_folder='templates')
-
-
-# ---------------- DISPLAY ----------------
-
-
-# ---------------- LYRICS ----------------
 
 
 # ---------- PLAYBACK CONTROL ----------
@@ -444,7 +575,209 @@ def ai_recommendations():
 
 @youtube_bp.route('/')
 def index():
-    return render_template('yt.html', api_prefix=url_for("youtube.index").rstrip("/"))
+    return render_template(
+        'yt.html',
+        api_prefix=url_for("youtube.index").rstrip("/"),
+        initial_query=request.args.get("query", ""),
+    )
+
+
+@youtube_bp.route("/library")
+def library():
+    from core.history_db import get_active_table, get_connection, init_db, create_table
+
+    init_db()
+    table = _validate_table_name(get_active_table())
+    create_table(table)
+
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT h.song_name, h.song_id, h.number_of_listens,
+                   s.track_name, s.artist_name, s.album_name, s.duration_ms
+            FROM "{table}" AS h
+            LEFT JOIN songs AS s ON s.id = h.song_pk
+            ORDER BY h.number_of_listens DESC, h.id DESC
+            """
+        ).fetchall()
+        album_rows = conn.execute(
+            """
+            SELECT album_name
+            FROM songs
+            WHERE album_name IS NOT NULL AND TRIM(album_name) <> ''
+            """
+        ).fetchall()
+
+    artist_groups = {}
+    album_groups = {}
+    for row in rows:
+        song = {
+            "title": row["track_name"] or row["song_name"],
+            "videoId": row["song_id"],
+            "listens": row["number_of_listens"],
+            "duration": _format_duration(row["duration_ms"]),
+        }
+        artist = (row["artist_name"] or "").strip()
+        album = (row["album_name"] or "").strip()
+        if artist:
+            artist_groups.setdefault(artist, []).append(song)
+        if album:
+            album_groups.setdefault(album, []).append(song)
+
+    album_song_counts = {}
+    for row in album_rows:
+        key = row["album_name"].strip().casefold()
+        album_song_counts[key] = album_song_counts.get(key, 0) + 1
+
+    return jsonify({
+        "artists": [
+            {"name": name, "song_count": len(songs), "songs": songs}
+            for name, songs in artist_groups.items()
+        ],
+        "albums": [
+            {
+                "name": name,
+                "song_count": album_song_counts.get(name.casefold(), len(songs)),
+                "songs": songs,
+            }
+            for name, songs in album_groups.items()
+        ],
+    })
+
+
+@youtube_bp.route("/artist_metadata")
+def artist_metadata():
+    name = request.args.get("name", "").strip()
+    if not name:
+        return jsonify({"error": "Artist name is required"}), 400
+
+    try:
+        response = requests.get(
+            "https://api.deezer.com/search/artist",
+            params={"q": name, "limit": 1},
+            timeout=10,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("Could not fetch Deezer artist metadata for %s: %s", name, error)
+        return jsonify({"error": "Deezer artist details unavailable"}), 502
+
+    artists = payload.get("data") if isinstance(payload, dict) else None
+    artist = artists[0] if isinstance(artists, list) and artists else None
+    if not artist:
+        return jsonify({"error": "No matching Deezer artist found"}), 404
+
+    return jsonify({
+        "picture_medium": artist.get("picture_medium"),
+        "nb_fans": artist.get("nb_fans", artist.get("nb_fan")),
+        "total": payload.get("total"),
+    })
+
+
+@youtube_bp.route("/artist/<path:name>")
+def artist_detail(name):
+    query = name.strip()
+    if not query:
+        return "Artist name is required.", 400
+
+    try:
+        client = YTMusic()
+        match = _find_ytmusic_result(client, query, "artists", "artist")
+        if not match or not match.get("browseId"):
+            return render_template(
+                "yt_detail.html",
+                page_title=query,
+                api_prefix=url_for("youtube.index").rstrip("/"),
+                detail_error=f"No YT Music artist found for {query}.",
+            ), 404
+        artist = client.get_artist(match["browseId"])
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("Could not load YT Music artist %s: %s", query, error)
+        return render_template(
+            "yt_detail.html",
+            page_title=query,
+            api_prefix=url_for("youtube.index").rstrip("/"),
+            detail_error="Could not load this artist from YT Music.",
+        ), 502
+
+    artist_name = artist.get("name") or query
+    history_songs = _get_history_songs(artist_name=artist_name)
+    return render_template(
+        "yt_detail.html",
+        page_title=artist_name,
+        api_prefix=url_for("youtube.index").rstrip("/"),
+        detail_type="artist",
+        detail={
+            "name": artist_name,
+            "thumbnail": _ytmusic_thumbnail(artist),
+            "subtitle": artist.get("subscribers") or "Subscribers unavailable",
+            "count": f"{len(history_songs)} songs in history",
+        },
+        history_songs=history_songs,
+        catalog_sections=_ytmusic_artist_sections(artist),
+    )
+
+
+@youtube_bp.route("/album/<path:name>")
+def album_detail(name):
+    query = name.strip()
+    if not query:
+        return "Album name is required.", 400
+
+    browse_id = request.args.get("browseId", "").strip()
+    try:
+        client = YTMusic()
+        match = _find_ytmusic_result(
+            client,
+            query,
+            "albums",
+            "title",
+            browse_id=browse_id,
+        )
+        if not match or not match.get("browseId"):
+            return render_template(
+                "yt_detail.html",
+                page_title=query,
+                api_prefix=url_for("youtube.index").rstrip("/"),
+                detail_error=f"No YT Music album found for {query}.",
+            ), 404
+        album = client.get_album(match["browseId"])
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("Could not load YT Music album %s: %s", query, error)
+        return render_template(
+            "yt_detail.html",
+            page_title=query,
+            api_prefix=url_for("youtube.index").rstrip("/"),
+            detail_error="Could not load this album from YT Music.",
+        ), 502
+
+    album_title = album.get("title") or query
+    tracks = []
+    for item in album.get("tracks") or []:
+        track = _ytmusic_track(item, _ytmusic_thumbnail(album))
+        if track:
+            tracks.append(track)
+    artists = album.get("artists") or []
+    return render_template(
+        "yt_detail.html",
+        page_title=album_title,
+        api_prefix=url_for("youtube.index").rstrip("/"),
+        detail_type="album",
+        detail={
+            "name": album_title,
+            "thumbnail": _ytmusic_thumbnail(album),
+            "subtitle": " • ".join(
+                value for value in (
+                    album.get("year", ""),
+                    album.get("type", ""),
+                ) if value
+            ),
+            "count": f"{album.get('trackCount', len(tracks))} tracks",
+        },
+        album_tracks=tracks,
+        album_artists=artists,
+    )
 
 
 # ---------------- HISTORY ROUTES ----------------
@@ -660,12 +993,38 @@ def search():
 
     results = []
     for item in items:
+        if item.get("kind"):
+            result = {
+                "kind": item["kind"],
+                "title": item.get("title") or item["snippet"]["title"],
+                "thumbnail": item.get("thumbnail") or item["snippet"]["thumbnails"]["high"]["url"],
+                "resultType": item.get("resultType"),
+                "category": item.get("category"),
+            }
+            for field in (
+                "videoId", "channel", "artists", "album", "duration",
+                "views", "browseId", "playlistId", "year",
+            ):
+                if item.get(field) is not None:
+                    result[field] = item[field]
+            if result["kind"] == "video":
+                result["channel"] = item["snippet"].get("channelTitle", "")
+            results.append(result)
+            continue
+
         results.append({
             "kind": "video",
             "title": item["snippet"]["title"],
             "thumbnail": item["snippet"]["thumbnails"]["high"]["url"],
             "videoId": item["id"]["videoId"],
-            "channel": item["snippet"]["channelTitle"]
+            "channel": item["snippet"]["channelTitle"],
+            "artists": item.get("artists") or [],
+            "album": item.get("album"),
+            "year": item.get("year"),
+            "duration": item.get("duration"),
+            "resultType": item.get("resultType"),
+            "views": item.get("views"),
+            "category": item.get("category", "Videos"),
         })
 
     return jsonify(results)

@@ -2,9 +2,11 @@
 
 import logging
 import re
+import sqlite3
 import threading
 import time
 import unicodedata
+from pathlib import Path
 
 import requests
 
@@ -12,7 +14,13 @@ from google import genai  # type: ignore
 from google.genai import types as genai_types  # type: ignore
 
 from core import settings
-from core.history_db import log_gemini_usage
+from core.history_db import (
+    get_lyrics_cache,
+    log_gemini_usage,
+    save_lyrics_cache,
+    upsert_local_song,
+    upsert_song,
+)
 from services.lastfm_service import resolve_track
 
 logger = logging.getLogger(__name__)
@@ -89,7 +97,7 @@ def is_non_english_script(lyrics):
     )
 
 
-def romanize_lyrics(lyrics):
+def romanize_lyrics(lyrics, record_usage=True):
     """Romanize and translate lyrics with Gemini, preserving source line structure."""
     if not lyrics or not lyrics.strip() or not settings.GEMINI_API_KEY:
         return None
@@ -120,7 +128,7 @@ LYRICS:
             ),
         )
         usage = response.usage_metadata
-        if usage:
+        if usage and record_usage:
             log_gemini_usage(usage, source_code=1)
         formatted_lyrics = response.text
         if not isinstance(formatted_lyrics, str):
@@ -157,7 +165,14 @@ class LyricsService:
         self._lock = threading.Lock()
         self._generation = 0
 
-    def reset(self, song_title, max_effort=None):
+    def reset(
+        self,
+        song_title,
+        max_effort=None,
+        local_path=None,
+        video_id=None,
+        incognito_mode=False,
+    ):
         """Reset the timeline and fetch lyrics asynchronously for a new track."""
         with self._lock:
             self._generation += 1
@@ -172,7 +187,14 @@ class LyricsService:
 
         threading.Thread(
             target=self._load_lyrics,
-            args=(song_title, generation, max_effort),
+            args=(
+                song_title,
+                generation,
+                max_effort,
+                local_path,
+                video_id,
+                incognito_mode,
+            ),
             daemon=True,
         ).start()
 
@@ -199,14 +221,25 @@ class LyricsService:
                 self.current_lyrics = lyrics
                 self.lyrics_source = source
 
-    def _load_lyrics(self, song_title, generation, max_effort=None):
+    def _load_lyrics(
+        self,
+        song_title,
+        generation,
+        max_effort=None,
+        local_path=None,
+        video_id=None,
+        incognito_mode=False,
+    ):
         with self._lock:
             lyrics_effort = self.lyrics_effort
         max_step = settings.LYRICS_EFFORT_LEVELS.index(lyrics_effort)
         if max_effort is not None:
             max_step = min(max_step, settings.LYRICS_EFFORT_LEVELS.index(max_effort))
 
-        clean_query = re.sub(r"\(.*?\)|\[.*?\]", "", song_title)
+        query_title = song_title
+        if local_path and Path(song_title).name == Path(local_path).name:
+            query_title = Path(local_path).stem
+        clean_query = re.sub(r"\(.*?\)|\[.*?\]", "", query_title)
         clean_query = re.sub(
             r"official music video|official video|video|lyrics",
             "",
@@ -214,11 +247,79 @@ class LyricsService:
             flags=re.IGNORECASE,
         )
         query = " ".join(clean_query.split()).strip()
+        if " - " in query:
+            cache_artist, cache_track = query.split(" - ", 1)
+            cache_artist = cache_artist.strip()
+            cache_track = cache_track.strip()
+        else:
+            cache_artist = None
+            cache_track = query
+
+        song_row_id = None
+        if not incognito_mode:
+            try:
+                if video_id:
+                    song_row_id = upsert_song(
+                        video_id,
+                        song_title,
+                        track_name=cache_track,
+                        artist_name=cache_artist,
+                        local_path=local_path,
+                    )
+                elif local_path:
+                    song_row_id = upsert_local_song(
+                        local_path,
+                        song_title,
+                        track_name=cache_track,
+                        artist_name=cache_artist,
+                    )
+            except (OSError, sqlite3.Error) as error:
+                logger.warning("Could not register song for lyrics %s: %s", query, error)
+
+        try:
+            cached = get_lyrics_cache(
+                cache_track,
+                cache_artist,
+                song_id=song_row_id,
+            )
+        except (OSError, RuntimeError, sqlite3.Error) as error:
+            logger.warning("Lyrics cache lookup failed for %s: %s", query, error)
+            cached = None
+        if cached:
+            cached_lines, cached_source = cached
+            self._publish_lyrics(generation, cached_lines, cached_source)
+            logger.info("Loaded %d cached lyric lines for %s.", len(cached_lines), query)
+            return
+
         artist, track = self._resolve_artist_and_track(query)
         if not track:
             logger.warning("Could not resolve a track for lyrics: %s", query)
             return
 
+        if not incognito_mode and (local_path or video_id):
+            try:
+                if video_id:
+                    song_row_id = upsert_song(
+                        video_id,
+                        song_title,
+                        track_name=track,
+                        artist_name=artist,
+                        local_path=local_path,
+                    )
+                else:
+                    song_row_id = upsert_local_song(
+                        local_path,
+                        song_title,
+                        track_name=track,
+                        artist_name=artist,
+                    )
+            except (OSError, sqlite3.Error) as error:
+                logger.warning(
+                    "Could not update song metadata for lyrics %s: %s", query, error
+                )
+
+        best_lines = []
+        best_source = None
         synced_lyrics = ""
         plain_lyrics = ""
         try:
@@ -241,6 +342,8 @@ class LyricsService:
         lrclib_lines = align_lyrics("", synced_lyrics, plain_lyrics)
         if lrclib_lines:
             self._publish_lyrics(generation, lrclib_lines, "LRCLIB")
+            best_lines = lrclib_lines
+            best_source = "LRCLIB"
 
         transformed_lyrics = ""
         if max_step >= 1 and artist:
@@ -268,6 +371,9 @@ class LyricsService:
         lyrica_lines = align_lyrics(transformed_lyrics, synced_lyrics, plain_lyrics)
         if transformed_lyrics.strip():
             self._publish_lyrics(generation, lyrica_lines, "Lyrica")
+            if lyrica_lines:
+                best_lines = lyrica_lines
+                best_source = "Lyrica"
 
         gemini_lyrics = None
         if max_step >= 2:
@@ -278,11 +384,30 @@ class LyricsService:
                 if is_non_english_script(transformed_lyrics)
                 else ""
             )
-            gemini_lyrics = romanize_lyrics(gemini_source) if gemini_source else None
+            gemini_lyrics = (
+                romanize_lyrics(gemini_source, record_usage=not incognito_mode)
+                if gemini_source
+                else None
+            )
 
         if gemini_lyrics:
             gemini_lines = align_lyrics(gemini_lyrics, synced_lyrics, plain_lyrics)
             self._publish_lyrics(generation, gemini_lines, "Gemini")
+            if gemini_lines:
+                best_lines = gemini_lines
+                best_source = "Gemini"
+
+        if best_lines and best_source and not incognito_mode:
+            try:
+                save_lyrics_cache(
+                    cache_track,
+                    cache_artist,
+                    best_lines,
+                    best_source,
+                    song_id=song_row_id,
+                )
+            except (OSError, RuntimeError, sqlite3.Error) as error:
+                logger.warning("Could not cache lyrics for %s: %s", query, error)
 
         with self._lock:
             if generation == self._generation:

@@ -14,7 +14,7 @@
 
     <div class="main-content">
         <form class="search-form" id="searchForm">
-            <input type="text" name="query" placeholder="Search Online Music..." required>
+            <input type="text" name="query" placeholder="Search Online Music..." value="{{ initial_query }}" required>
             <button type="submit">🔍</button>
             <button type="button" class="auto-pick-btn" id="autoPickBtn" title="Auto-pick and queue">✨️</button>
         </form>
@@ -46,10 +46,448 @@
     <script>
         const API_PREFIX = "{{ api_prefix }}";
         const resultsGrid = document.getElementById("results");
+        let currentView = "library";
+        let libraryData;
+        let libraryError;
+        const libraryReady = fetch(API_PREFIX + "/library")
+            .then(async (response) => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Could not load listening history.");
+                libraryData = data;
+            })
+            .catch((error) => {
+                libraryError = error;
+            });
+
+        function createLibraryPanel(title, entries, type) {
+            const panel = document.createElement("section");
+            panel.className = "library-panel";
+
+            const heading = document.createElement("h2");
+            heading.textContent = title;
+            panel.appendChild(heading);
+
+            const cards = document.createElement("div");
+            cards.className = "library-cards";
+            panel.appendChild(cards);
+
+            if (!entries.length) {
+                const empty = document.createElement("p");
+                empty.className = "library-empty";
+                empty.textContent = "No " + title.toLowerCase() + " in your listening history yet.";
+                cards.appendChild(empty);
+                return panel;
+            }
+
+            entries.forEach((entry) => {
+                const card = document.createElement("article");
+                card.className = "library-card";
+
+                const header = document.createElement("div");
+                header.className = "library-card-header";
+                const image = document.createElement("img");
+                image.className = "library-art";
+                image.alt = "";
+                image.hidden = true;
+                header.appendChild(image);
+
+                const details = document.createElement("div");
+                details.className = "library-card-details";
+                const titleRow = document.createElement("div");
+                titleRow.className = "library-title-row";
+                const name = document.createElement("h3");
+                const nameLink = document.createElement("a");
+                nameLink.href = API_PREFIX + "/" + type + "/" + encodeURIComponent(entry.name);
+                nameLink.textContent = entry.name;
+                name.appendChild(nameLink);
+                const count = document.createElement("span");
+                count.className = "library-count";
+                count.textContent = entry.song_count + " / —";
+                titleRow.append(name, count);
+                details.appendChild(titleRow);
+
+                const subtitle = document.createElement("p");
+                subtitle.className = "library-subtitle";
+                subtitle.textContent = type === "artist" ? "Fans: —" : "Genre unavailable";
+                details.appendChild(subtitle);
+                header.appendChild(details);
+                card.appendChild(header);
+
+                const songList = document.createElement("ul");
+                songList.className = "library-song-list";
+                entry.songs.forEach((song) => {
+                    const item = document.createElement("li");
+                    const songMain = document.createElement("div");
+                    songMain.className = "library-song-main";
+                    const playButton = document.createElement("button");
+                    playButton.type = "button";
+                    playButton.className = "library-track-play queue-icon-btn";
+                    playButton.title = "Play song";
+                    playButton.setAttribute("aria-label", "Play " + song.title);
+                    const thumbnail = document.createElement("img");
+                    thumbnail.className = "library-track-thumbnail";
+                    thumbnail.src = "https://i.ytimg.com/vi/" +
+                        encodeURIComponent(song.videoId) + "/default.jpg";
+                    thumbnail.alt = "";
+                    thumbnail.loading = "lazy";
+                    playButton.appendChild(thumbnail);
+                    const overlay = document.createElement("span");
+                    overlay.className = "library-play-overlay";
+                    overlay.innerHTML = queueButtonSvg();
+                    playButton.appendChild(overlay);
+                    playButton.addEventListener("click", () => {
+                        addToQueue({
+                            kind: "video",
+                            title: song.title,
+                            videoId: song.videoId,
+                            thumbnail: "https://img.youtube.com/vi/" +
+                                encodeURIComponent(song.videoId) + "/hqdefault.jpg"
+                        }, playButton);
+                    });
+                    const songTitle = document.createElement("span");
+                    songTitle.textContent = song.title;
+                    songMain.append(playButton, songTitle);
+                    const duration = song.duration || "";
+                    const durationText = document.createElement("span");
+                    durationText.className = "library-track-duration";
+                    durationText.textContent = duration || "—";
+                    songMain.appendChild(durationText);
+                    const listens = document.createElement("span");
+                    listens.className = "library-listens";
+                    listens.textContent = song.listens + " listens";
+                    item.append(songMain, listens);
+                    songList.appendChild(item);
+                });
+                card.appendChild(songList);
+                cards.appendChild(card);
+
+                if (type === "artist") {
+                    loadArtistDetails(entry, image, subtitle, count);
+                } else {
+                    loadAlbumDetails(entry, image, subtitle, count);
+                }
+            });
+            return panel;
+        }
+
+        async function loadArtistDetails(entry, image, subtitle, count) {
+            try {
+                const searchUrl = new URL(API_PREFIX + "/artist_metadata", window.location.origin);
+                searchUrl.searchParams.set("name", entry.name);
+                const response = await fetch(searchUrl);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Deezer artist details unavailable");
+                if (data.picture_medium) {
+                    image.src = data.picture_medium;
+                    image.hidden = false;
+                }
+                const fanCount = Number(data.nb_fans);
+                subtitle.textContent = Number.isFinite(fanCount)
+                    ? "Fans: " + fanCount.toLocaleString()
+                    : "Fans unavailable";
+                if (Number.isFinite(data.total)) {
+                    count.textContent = entry.song_count + " / " + data.total.toLocaleString();
+                } else {
+                    count.title = "Deezer did not return a total";
+                }
+            } catch (error) {
+                subtitle.textContent = error.message || "Deezer details unavailable";
+            }
+        }
+
+        async function loadAlbumDetails(entry, image, subtitle, count) {
+            try {
+                const searchUrl = new URL("https://itunes.apple.com/search");
+                searchUrl.search = new URLSearchParams({ term: entry.name, entity: "album", limit: "1" });
+                const response = await fetch(searchUrl);
+                if (!response.ok) throw new Error("iTunes album search failed.");
+                const data = await response.json();
+                const album = data.results?.[0];
+                if (!album) {
+                    subtitle.textContent = "iTunes album details unavailable";
+                    return;
+                }
+                if (album.artworkUrl100) {
+                    image.src = album.artworkUrl100.replace(/100x100bb(?=([.-]|$))/, "600x600bb");
+                    image.hidden = false;
+                }
+                subtitle.textContent = album.primaryGenreName || "Genre unavailable";
+                if (Number.isFinite(Number(album.trackCount))) {
+                    count.textContent = entry.song_count + " / " + Number(album.trackCount).toLocaleString();
+                }
+            } catch (error) {
+                subtitle.textContent = "iTunes details unavailable";
+            }
+        }
+
+        async function renderLibrary(message = "") {
+            await libraryReady;
+            if (currentView !== "library") return;
+            resultsGrid.replaceChildren();
+            if (message) {
+                const notice = document.createElement("p");
+                notice.className = "library-notice";
+                notice.textContent = message;
+                resultsGrid.appendChild(notice);
+            }
+            if (libraryError) {
+                const error = document.createElement("p");
+                error.className = "library-notice";
+                error.textContent = libraryError.message;
+                resultsGrid.appendChild(error);
+            }
+            const artists = libraryData?.artists || [];
+            const albums = libraryData?.albums || [];
+            resultsGrid.append(
+                createLibraryPanel("Artists", artists, "artist"),
+                createLibraryPanel("Albums", albums, "album")
+            );
+        }
+
+        renderLibrary();
 
         /* SEARCH */
-        document.getElementById("searchForm").onsubmit = async (e) => {
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, (character) => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[character]);
+        }
+
+        function inlineJson(value) {
+            return JSON.stringify(value)
+                .replace(/&/g, "\\u0026")
+                .replace(/</g, "\\u003c")
+                .replace(/>/g, "\\u003e")
+                .replace(/'/g, "\\u0027");
+        }
+
+        function resultKind(result) {
+            const type = (result.resultType || result.kind || "").toLowerCase();
+            const category = String(result.category || "").toLowerCase();
+            if (type.includes("album")) return "album";
+            if (type.includes("artist")) return "artist";
+            if (type.includes("playlist")) return "playlist";
+            if (["song", "video", "music_video"].includes(type)) return "video";
+            if (category.includes("album")) return "album";
+            if (category.includes("artist")) return "artist";
+            if (category.includes("playlist")) return "playlist";
+            if (result.videoId) return "video";
+            return "other";
+        }
+
+        function resultKey(result) {
+            return result.videoId || result.browseId || result.playlistId ||
+                `${resultKind(result)}:${result.title}`;
+        }
+
+        function songMetadataMarkup(song) {
+            const artists = Array.isArray(song.artists)
+                ? song.artists
+                : (typeof song.artists === "string" ? [song.artists] : []);
+            const artistLinks = artists
+                .map((artist) => {
+                    const name = typeof artist === "string" ? artist : artist?.name;
+                    if (!name) return "";
+                    const href = API_PREFIX + "/artist/" + encodeURIComponent(name);
+                    return `<a href="${escapeHtml(href)}">${escapeHtml(name)}</a>`;
+                })
+                .filter(Boolean);
+            const album = typeof song.album === "string"
+                ? { name: song.album }
+                : (song.album || {});
+            const albumName = album.name || album.title;
+            const metadata = [];
+            if (artistLinks.length) metadata.push(artistLinks.join(", "));
+            if (albumName) {
+                let href = API_PREFIX + "/album/" + encodeURIComponent(albumName);
+                const browseId = album.id || album.browseId;
+                if (browseId) href += "?browseId=" + encodeURIComponent(browseId);
+                metadata.push(`<a href="${escapeHtml(href)}">${escapeHtml(albumName)}</a>`);
+            }
+            return metadata.length
+                ? `<p class="song-card-meta">${metadata.join(' <span aria-hidden="true">•</span> ')}</p>`
+                : "";
+        }
+
+        function songThumbnailBadges(song) {
+            const badges = [];
+            if (String(song.category || "").toLowerCase().startsWith("top result")) {
+                badges.push('<span class="song-card-top-result-badge">Top result</span>');
+            }
+            if (song.resultType === "song") {
+                badges.push(`
+                    <span class="song-card-type-badge" title="Song" aria-label="Song">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"
+                            width="14" height="14" fill="currentColor" aria-hidden="true">
+                            <path d="M5.5 1.383V6.88a2.25 2.25 0 101 1.871V4.6l2.743 1.647a.5.5 0 00.757-.43V3.485a.5.5 0 00-.243-.429l-3.5-2.1a.5.5 0 00-.757.427Z"></path>
+                        </svg>
+                    </span>
+                `);
+            }
+            const views = song.views ?? song.viewCount;
+            if (views != null && views !== "") {
+                const viewText = typeof views === "number"
+                    ? `${views.toLocaleString()} views`
+                    : (/\bviews?\b/i.test(views) ? views : `${views} views`);
+                badges.push(`<span class="song-card-views-badge">${escapeHtml(viewText)}</span>`);
+            }
+            if (song.duration) {
+                badges.push(`<span class="song-card-duration-badge">${escapeHtml(song.duration)}</span>`);
+            }
+            return badges.join("");
+        }
+
+        function songCardMarkup(song) {
+            const queueSong = {
+                kind: "video",
+                title: song.title,
+                videoId: song.videoId,
+                thumbnail: song.thumbnail
+            };
+            const payload = inlineJson(queueSong);
+            return `
+                <article class="song-card">
+                    <div class="song-card-art">
+                        <img src="${escapeHtml(song.thumbnail || "")}" alt="" loading="lazy">
+                        <div class="song-card-art-badges">${songThumbnailBadges(song)}</div>
+                    </div>
+                    <p>${escapeHtml(song.title || "")}</p>
+                    <div class="song-card-metadata">${songMetadataMarkup(song)}</div>
+                    <div class="card-actions">
+                        <button class="queue-icon-btn" onclick='addToQueue(${payload}, this)' title="Queue song">
+                            ${queueButtonSvg()}
+                        </button>
+                        <button class="playlist-btn" type="button" onclick='openPlaylistMenu(${payload}, this)'
+                            title="Add to playlist">🎶️</button>
+                    </div>
+                </article>`;
+        }
+
+        function playlistCardMarkup(playlist) {
+            const payload = inlineJson({
+                kind: "playlist",
+                title: playlist.title,
+                playlistId: playlist.playlistId,
+                thumbnail: playlist.thumbnail
+            });
+            const isTopResult = String(playlist.category || "").toLowerCase().startsWith("top result");
+            return `
+                <article class="song-card">
+                    <div class="song-card-art">
+                        <img src="${escapeHtml(playlist.thumbnail || "")}" alt="" loading="lazy">
+                        ${isTopResult
+                            ? '<span class="song-card-top-result-badge">Top result</span>'
+                            : ""}
+                    </div>
+                    <p>${escapeHtml(playlist.title || "")}</p>
+                    <div class="card-actions">
+                        <button class="queue-icon-btn" onclick='addToQueue(${payload}, this)' title="Queue playlist">
+                            ${queueButtonSvg()}
+                        </button>
+                    </div>
+                </article>`;
+        }
+
+        function otherResultMarkup(result) {
+            return `
+                <article class="song-card">
+                    ${result.thumbnail
+                        ? `<img src="${escapeHtml(result.thumbnail)}" alt="" loading="lazy">`
+                        : ""}
+                    <p>${escapeHtml(result.title || "")}</p>
+                </article>`;
+        }
+
+        function entityCircleMarkup(result) {
+            const kind = resultKind(result);
+            const title = result.title || "";
+            const isTopResult = String(result.category || "").toLowerCase().startsWith("top result");
+            let href = API_PREFIX + "/" + kind + "/" + encodeURIComponent(title);
+            if (kind === "album" && result.browseId) {
+                href += "?browseId=" + encodeURIComponent(result.browseId);
+            }
+            const albumArtists = kind === "album" && Array.isArray(result.artists)
+                ? result.artists.map((artist) => (
+                    typeof artist === "string" ? artist : artist?.name
+                )).filter(Boolean)
+                : [];
+            const albumMetadata = [
+                albumArtists.join(", "),
+                result.year
+            ].filter(Boolean).map(escapeHtml).join(" · ");
+            return `
+                <a class="search-circle-card" href="${escapeHtml(href)}" title="${escapeHtml(title)}">
+                    <span class="search-circle-art">
+                        ${result.thumbnail
+                            ? `<img src="${escapeHtml(result.thumbnail)}" alt="" loading="lazy">`
+                            : `<span class="search-circle-placeholder">${escapeHtml(title.slice(0, 1))}</span>`}
+                        ${isTopResult ? '<span class="search-circle-top-result">Top result</span>' : ""}
+                    </span>
+                    <span class="search-circle-title">${escapeHtml(title)}</span>
+                    ${albumMetadata ? `<span class="search-circle-meta">${albumMetadata}</span>` : ""}
+                </a>`;
+        }
+
+        function renderSearchSection(title, results, renderItem, className) {
+            if (!results.length) return "";
+            return `
+                <section class="search-result-section">
+                    <h2>${escapeHtml(title)}</h2>
+                    <div class="${className}">${results.map(renderItem).join("")}</div>
+                </section>`;
+        }
+
+        function renderSearchResults(results) {
+            const distinctResults = new Map();
+            results.forEach((result) => {
+                const key = resultKey(result);
+                const existing = distinctResults.get(key);
+                const isTopResult = String(result.category || "").toLowerCase().startsWith("top result");
+                const existingIsTopResult = String(existing?.category || "").toLowerCase().startsWith("top result");
+                if (!existing || (isTopResult && !existingIsTopResult)) {
+                    distinctResults.set(key, result);
+                }
+            });
+            const allResults = [...distinctResults.values()];
+            const topSongResults = allResults.filter((result) =>
+                resultKind(result) === "video" &&
+                String(result.category || "").toLowerCase().startsWith("top result")
+            );
+            const topSongKeys = new Set(topSongResults.map(resultKey));
+            const songs = [
+                ...topSongResults,
+                ...allResults.filter((result) =>
+                    result.resultType === "song" && !topSongKeys.has(resultKey(result))
+                )
+            ];
+            const songKeys = new Set(songs.map(resultKey));
+            const remaining = allResults.filter((result) => !songKeys.has(resultKey(result)));
+            const albums = remaining.filter((result) => resultKind(result) === "album");
+            const artists = remaining.filter((result) => resultKind(result) === "artist");
+            const playlists = remaining.filter((result) => resultKind(result) === "playlist");
+            const videos = remaining.filter((result) => resultKind(result) === "video");
+            const categorizedKeys = new Set(
+                [...albums, ...artists, ...playlists, ...videos].map(resultKey)
+            );
+            const other = remaining.filter((result) => !categorizedKeys.has(resultKey(result)));
+            return [
+                renderSearchSection("Songs", songs, songCardMarkup, "search-result-grid"),
+                renderSearchSection("Albums", albums, entityCircleMarkup, "search-circle-row"),
+                renderSearchSection("Videos", videos, songCardMarkup, "search-result-grid"),
+                renderSearchSection("Playlists", playlists, playlistCardMarkup, "search-result-grid"),
+                renderSearchSection("Artists", artists, entityCircleMarkup, "search-circle-row"),
+                renderSearchSection("More results", other, otherResultMarkup, "search-result-grid")
+            ].join("");
+        }
+
+        const searchForm = document.getElementById("searchForm");
+        searchForm.onsubmit = async (e) => {
             e.preventDefault();
+            currentView = "search";
             resultsGrid.innerHTML = "Searching...";
             const res = await fetch(API_PREFIX + "/search", { method: "POST", body: new FormData(e.target) });
             const songs = await res.json();
@@ -58,31 +496,14 @@
                 return;
             }
             if (!songs.length) {
-                resultsGrid.textContent = "No results found.";
+                currentView = "library";
+                await renderLibrary("No results found.");
                 return;
             }
-            resultsGrid.innerHTML = songs.map(s => s.kind === "playlist" ? `
-        <div class="song-card">
-            <img src="${s.thumbnail}">
-            <p>${s.title}</p>
-            <div class="card-actions">
-                <button class="queue-icon-btn" onclick='addToQueue(${JSON.stringify(s)}, this)' title="Queue playlist">
-                    ${queueButtonSvg()}
-                </button>
-            </div>
-        </div>
-    ` : `
-        <div class="song-card">
-            <img src="${s.thumbnail}">
-            <p>${s.title}</p>
-            <div class="card-actions">
-                <button class="queue-icon-btn" onclick='addToQueue(${JSON.stringify(s)}, this)' title="Queue song">
-                    ${queueButtonSvg()}
-                </button>
-                <button class="playlist-btn" type="button" onclick='openPlaylistMenu(${JSON.stringify(s)}, this)' title="Add to playlist">🎶️</button>
-            </div>
-        </div>
-    `).join("");
+            resultsGrid.innerHTML = renderSearchResults(songs);
+        }
+        if (searchForm.querySelector("input[name='query']").value.trim()) {
+            searchForm.requestSubmit();
         }
 
         async function autoPickSong(btn) {
@@ -95,6 +516,7 @@
                 return;
             }
 
+            currentView = "search";
             const previousLabel = btn.textContent;
             btn.disabled = true;
             btn.textContent = "⌛";
