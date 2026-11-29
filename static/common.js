@@ -128,7 +128,7 @@ async function enqueueSong(song, btn, options) {
 
     if (response.ok) {
       markQueued();
-      return;
+      return true;
     }
 
     if (response.status === 403) {
@@ -141,7 +141,7 @@ async function enqueueSong(song, btn, options) {
             "Taking ownership will clear its queue and stop playback.\n\n" +
             "Continue?",
         );
-        if (!takeOver) return;
+        if (!takeOver) return false;
 
         setStatusIndicator(btn, "loading");
         btn.disabled = true;
@@ -153,29 +153,31 @@ async function enqueueSong(song, btn, options) {
         });
         if (!acquire.ok) {
           showPopup("Failed to acquire ownership.");
-          return;
+          return false;
         }
 
         response = await request();
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           showPopup(data.error || "Failed to queue song after takeover.");
-          return;
+          return false;
         }
 
         markQueued();
-        return;
+        return true;
       }
 
       showPopup(`Playback is controlled by '${data.owner}'.`);
-      return;
+      return false;
     }
 
     const data = await response.json().catch(() => ({}));
     showPopup(data.error || "Failed to queue song.");
+    return false;
   } catch (error) {
     console.error("Failed to add song to queue:", error);
     showPopup("Failed to queue song.");
+    return false;
   } finally {
     if (btn.classList.contains("status-loading")) {
       setStatusIndicator(btn, "idle");

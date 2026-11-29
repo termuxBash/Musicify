@@ -1,4 +1,5 @@
 from flask import Flask
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -7,6 +8,19 @@ from apps.radio.routes import radio_bp
 from apps.yt import routes
 from core import history_db
 from services import yt_service
+
+
+def test_index_renders_requested_search_query():
+    app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / "templates"))
+    app.player = SimpleNamespace()
+    app.register_blueprint(local_bp, url_prefix="/local")
+    app.register_blueprint(radio_bp, url_prefix="/radio")
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+    response = app.test_client().get("/youtube/?query=Frank+%26+Nancy")
+
+    assert response.status_code == 200
+    assert b'value="Frank &amp; Nancy"' in response.data
 
 
 def test_library_groups_history_tracks_with_listen_counts(tmp_path, monkeypatch):
@@ -99,6 +113,8 @@ def test_artist_detail_shows_history_and_ytmusic_sections(tmp_path, monkeypatch)
     response = app.test_client().get("/youtube/artist/ABBA")
 
     assert response.status_code == 200
+    assert b"<title>ABBA - Musicify Pro</title>" in response.data
+    assert b"<h3 style=\"color:var(--spotify-green); margin:0;\">Musicify Pro</h3>" in response.data
     assert b"History Song" in response.data
     assert b"3:34" in response.data
     assert b"YT Music Song" in response.data
@@ -143,6 +159,9 @@ def test_album_detail_shows_clickable_tracks(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 200
+    assert b"<title>Arrival - Musicify Pro</title>" in response.data
+    assert b'id="playAlbumButton"' in response.data
+    assert b'id="albumTracks"' in response.data
     assert b"Dancing Queen" in response.data
     assert b"3:54" in response.data
     assert b"/youtube/artist/ABBA" in response.data
@@ -264,6 +283,154 @@ def test_search_falls_back_to_playlist_id_without_video(monkeypatch):
     assert len(response.json) == 1
     assert response.json[0]["kind"] == "playlist"
     assert response.json[0]["playlistId"] == "PLxCzCOWd7aiFAN6I8CuViBuCdJgiOkT2Y"
+
+
+def test_search_uses_ytmusic_metadata(monkeypatch):
+    class FakeYTMusic:
+        def search(self, query):
+            assert query == "Blinding Lights"
+            return [
+                {
+                    "artist": "The Artist",
+                    "category": "Artists",
+                    "resultType": "artist",
+                    "browseId": "UC1234567890123456789012",
+                    "thumbnails": [{"url": "/artist.jpg"}],
+                },
+                {
+                    "title": "The Playlist",
+                    "category": "Community playlists",
+                    "resultType": "playlist",
+                    "playlistId": "PL12345678901234567890",
+                    "thumbnails": [{"url": "/playlist.jpg"}],
+                },
+                {
+                    "title": "Official Video",
+                    "category": "Videos",
+                    "resultType": "video",
+                    "videoId": "12345678901",
+                    "thumbnails": [{"url": "/video.jpg"}],
+                },
+                {
+                    "title": "After Hours",
+                    "category": "Albums",
+                    "resultType": "album",
+                    "browseId": "MPREb_after_hours",
+                    "artists": [{"name": "The Weeknd"}],
+                    "year": "2020",
+                    "thumbnails": [{"url": "/album.jpg"}],
+                },
+                {
+                    "title": "Blinding Lights",
+                    "category": "Songs",
+                    "resultType": "song",
+                    "artists": [{"name": "The Weeknd"}],
+                    "album": {"name": "After Hours", "id": "MPREb_after_hours"},
+                    "videoId": "abcdefghijk",
+                    "duration": "3:20",
+                    "views": "1.2M views",
+                    "thumbnails": [{"url": "/song.jpg"}],
+                },
+                {
+                    "title": "Top result",
+                    "category": "Top result",
+                    "resultType": "song",
+                    "videoId": "zyxwvutsrqp",
+                    "thumbnails": [{"url": "/top.jpg"}],
+                },
+            ]
+
+    monkeypatch.setattr(yt_service, "YTMusic", FakeYTMusic)
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+    response = app.test_client().post(
+        "/youtube/search",
+        data={"query": "Blinding Lights"},
+    )
+
+    assert response.status_code == 200
+    assert [item["title"] for item in response.json] == [
+        "Top result",
+        "Blinding Lights",
+        "After Hours",
+        "Official Video",
+        "The Playlist",
+        "The Artist",
+    ]
+    assert [item["kind"] for item in response.json] == [
+        "video", "video", "album", "video", "playlist", "artist",
+    ]
+    assert response.json[2]["artists"] == [{"name": "The Weeknd"}]
+    assert response.json[2]["year"] == "2020"
+    song = response.json[1]
+    assert song["videoId"] == "abcdefghijk"
+    assert song["artists"] == [{"name": "The Weeknd"}]
+    assert song["album"] == {"name": "After Hours", "id": "MPREb_after_hours"}
+    assert song["duration"] == "3:20"
+    assert song["views"] == "1.2M views"
+
+
+def test_search_uses_youtube_api_when_ytmusic_fails(monkeypatch):
+    class BrokenYTMusic:
+        def search(self, query):
+            raise RuntimeError("YT Music unavailable")
+
+    class FakeResponse:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json():
+            return {
+                "items": [{
+                    "id": {"videoId": "abcdefghijk"},
+                    "snippet": {
+                        "title": "Fallback song",
+                        "thumbnails": {"high": {"url": "/fallback.jpg"}},
+                        "channelTitle": "Fallback artist",
+                    },
+                }]
+            }
+
+    monkeypatch.setattr(yt_service, "YTMusic", BrokenYTMusic)
+    monkeypatch.setattr(yt_service, "YOUTUBE_API_KEYS", ["fallback-key"])
+    monkeypatch.setattr(yt_service.requests, "get", lambda *args, **kwargs: FakeResponse())
+
+    result, status = yt_service.YTService.get_youtube_search_results("Fallback song")
+
+    assert status == 200
+    assert result["items"][0]["snippet"]["title"] == "Fallback song"
+
+
+def test_auto_pick_ignores_non_video_search_categories(monkeypatch):
+    results = [
+        {
+            "id": {},
+            "snippet": {"title": "Artist profile"},
+        },
+        {
+            "id": {"videoId": "abcdefghijk"},
+            "snippet": {
+                "title": "A song",
+                "thumbnails": {"high": {"url": "/song.jpg"}},
+                "channelTitle": "Artist",
+            },
+        },
+    ]
+    monkeypatch.setattr(
+        yt_service.YTService,
+        "get_youtube_search_results",
+        staticmethod(lambda query, max_results: ({"items": results}, 200)),
+    )
+    monkeypatch.setattr(yt_service, "is_blacklisted_rick_roll", lambda *_args: False)
+
+    assert yt_service.YTService.auto_pick_song("A song") == {
+        "title": "A song",
+        "thumbnail": "/song.jpg",
+        "videoId": "abcdefghijk",
+        "channel": "Artist",
+    }
 
 
 def test_enqueue_youtube_playlist_expands_entries_with_yt_dlp(monkeypatch):

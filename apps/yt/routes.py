@@ -202,12 +202,6 @@ def _validate_table_name(name):
 youtube_bp = Blueprint('youtube', __name__, template_folder='templates')
 
 
-# ---------------- DISPLAY ----------------
-
-
-# ---------------- LYRICS ----------------
-
-
 # ---------- PLAYBACK CONTROL ----------
 
 def clean_track_name(track):
@@ -581,7 +575,11 @@ def ai_recommendations():
 
 @youtube_bp.route('/')
 def index():
-    return render_template('yt.html', api_prefix=url_for("youtube.index").rstrip("/"))
+    return render_template(
+        'yt.html',
+        api_prefix=url_for("youtube.index").rstrip("/"),
+        initial_query=request.args.get("query", ""),
+    )
 
 
 @youtube_bp.route("/library")
@@ -995,12 +993,38 @@ def search():
 
     results = []
     for item in items:
+        if item.get("kind"):
+            result = {
+                "kind": item["kind"],
+                "title": item.get("title") or item["snippet"]["title"],
+                "thumbnail": item.get("thumbnail") or item["snippet"]["thumbnails"]["high"]["url"],
+                "resultType": item.get("resultType"),
+                "category": item.get("category"),
+            }
+            for field in (
+                "videoId", "channel", "artists", "album", "duration",
+                "views", "browseId", "playlistId", "year",
+            ):
+                if item.get(field) is not None:
+                    result[field] = item[field]
+            if result["kind"] == "video":
+                result["channel"] = item["snippet"].get("channelTitle", "")
+            results.append(result)
+            continue
+
         results.append({
             "kind": "video",
             "title": item["snippet"]["title"],
             "thumbnail": item["snippet"]["thumbnails"]["high"]["url"],
             "videoId": item["id"]["videoId"],
-            "channel": item["snippet"]["channelTitle"]
+            "channel": item["snippet"]["channelTitle"],
+            "artists": item.get("artists") or [],
+            "album": item.get("album"),
+            "year": item.get("year"),
+            "duration": item.get("duration"),
+            "resultType": item.get("resultType"),
+            "views": item.get("views"),
+            "category": item.get("category", "Videos"),
         })
 
     return jsonify(results)

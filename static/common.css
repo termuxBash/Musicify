@@ -1349,6 +1349,96 @@ body.center-player-page .main.shift {
   gap: 10px;
 }
 
+.search-result-section {
+  min-width: 0;
+}
+
+.results-grid > .search-result-section {
+  grid-column: 1 / -1;
+}
+
+.search-result-section > h2 {
+  margin: 4px 0 12px;
+}
+
+.search-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.search-circle-row {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 2px 12px;
+}
+
+.search-circle-card {
+  display: flex;
+  flex: 0 0 96px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.search-circle-art {
+  position: relative;
+  display: grid;
+  width: 84px;
+  aspect-ratio: 1;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #222;
+}
+
+.search-circle-top-result {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 78%);
+  color: #fff;
+  font-size: 0.58rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.search-circle-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.search-circle-placeholder {
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.search-circle-title {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.search-circle-meta {
+  max-width: 100%;
+  color: #aaa;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
 .song-card,
 .file-card {
   background: var(--card-bg);
@@ -1363,6 +1453,62 @@ body.center-player-page .main.shift {
   border-radius: 8px;
   aspect-ratio: 1;
   object-fit: cover;
+}
+
+.song-card-art {
+  position: relative;
+}
+
+.song-card .song-card-art > img {
+  display: block;
+}
+
+.song-card-art-badges {
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+}
+
+.song-card-type-badge,
+.song-card-top-result-badge,
+.song-card-views-badge,
+.song-card-duration-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.song-card-type-badge {
+  top: 0;
+  left: 0;
+}
+
+.song-card-top-result-badge {
+  top: 0;
+  left: 0;
+  font-size: 0.62rem;
+}
+
+.song-card-top-result-badge ~ .song-card-type-badge {
+  top: auto;
+  bottom: 0;
+}
+
+.song-card-views-badge {
+  top: 0;
+  right: 0;
+}
+
+.song-card-duration-badge {
+  right: 0;
+  bottom: 0;
 }
 
 .file-icon {
@@ -1381,6 +1527,24 @@ body.center-player-page .main.shift {
   word-break: break-word;
 
   overflow: visible;
+}
+
+.song-card .song-card-meta {
+  min-height: 0;
+  margin: 4px 0;
+  color: var(--muted-text, #999);
+  font-size: 0.72rem;
+  text-align: left;
+}
+
+.song-card-meta a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.song-card-meta a:hover {
+  color: #fff;
+  text-decoration: underline;
 }
 
 .library-panel {
@@ -1467,6 +1631,11 @@ body.center-player-page .main.shift {
 
 .library-subtitle {
   margin: 4px 0 0;
+}
+
+.library-subtitle a {
+  color: inherit;
+  text-decoration: none;
 }
 
 .library-song-list {
@@ -1578,6 +1747,15 @@ body.center-player-page .main.shift {
   gap: 18px;
 }
 
+.library-detail-search {
+  width: 100%;
+  margin: 0;
+}
+
+.library-detail-search input {
+  min-width: 0;
+}
+
 .library-back-link {
   width: fit-content;
   color: #bbb;
@@ -1604,6 +1782,24 @@ body.center-player-page .main.shift {
 .library-detail-section-title,
 .library-detail-section > h2 {
   margin: 20px 0 12px;
+}
+
+.library-detail-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+
+.library-detail-section-heading h2 {
+  margin: 0;
+}
+
+.library-detail-section-heading .queue-playlist-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 9px 16px;
 }
 
 .library-detail-section {

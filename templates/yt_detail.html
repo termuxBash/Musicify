@@ -2,6 +2,7 @@
 <html lang="en">
 {% set show_incogni = true %}
 {% set show_live_lyrics = true %}
+{% set nav_title = "Musicify Pro" %}
 {% set page_title = page_title ~ " - Musicify Pro" %}
 {% set switch_player_url = url_for('local.browse') %}
 {% set switch_player_label = "Local Player" %}
@@ -12,6 +13,11 @@
     {% include "_side_panel.html" %}
 
     <main class="main-content library-detail-page">
+        <form class="search-form library-detail-search" action="{{ url_for('youtube.index') }}" method="get">
+            <input type="search" name="query" placeholder="Search Online Music..." aria-label="Search online music"
+                required>
+            <button type="submit" aria-label="Search">🔍</button>
+        </form>
         <a class="library-back-link" href="{{ api_prefix }}/">← Back to library</a>
         {% if detail_error %}
         <p class="library-notice">{{ detail_error }}</p>
@@ -136,9 +142,15 @@
         {% endfor %}
         {% elif detail_type == "album" %}
         <section class="library-panel library-detail-section">
-            <h2>Songs</h2>
+            <div class="library-detail-section-heading">
+                <h2>Songs</h2>
+                <button class="queue-playlist-btn" id="playAlbumButton" type="button"
+                    {% if not album_tracks %}disabled{% endif %}>
+                    Play all
+                </button>
+            </div>
             {% if album_tracks %}
-            <ul class="library-song-list">
+            <ul class="library-song-list" id="albumTracks">
                 {% for song in album_tracks %}
                 <li>
                     <div class="library-song-main">
@@ -186,6 +198,16 @@
     </script>
     <script src="{{ url_for('static', filename='common.js') }}"></script>
     <script>
+        function youtubeEnqueueOptions() {
+            const route = window.incogniMode ? "/enqueue_incognito" : "/enqueue";
+            return {
+                enqueueUrl: window.API_PREFIX + route,
+                acquireUrl: window.API_PREFIX + "/acquire",
+                payload: (track) => track,
+                takeoverOwners: ["local", "playlist", "radio"]
+            };
+        }
+
         document.querySelectorAll(".library-track-play").forEach((button) => {
             button.addEventListener("click", () => {
                 const song = {
@@ -194,14 +216,41 @@
                     videoId: button.dataset.videoId,
                     thumbnail: button.dataset.thumbnail
                 };
-                const route = window.incogniMode ? "/enqueue_incognito" : "/enqueue";
-                enqueueSong(song, button, {
-                    enqueueUrl: window.API_PREFIX + route,
-                    acquireUrl: window.API_PREFIX + "/acquire",
-                    payload: (track) => track,
-                    takeoverOwners: ["local", "playlist", "radio"]
-                });
+                enqueueSong(song, button, youtubeEnqueueOptions());
             });
+        });
+
+        document.getElementById("playAlbumButton")?.addEventListener("click", async (event) => {
+            const button = event.currentTarget;
+            const tracks = [...document.querySelectorAll("#albumTracks .library-track-play")];
+            if (!tracks.length) return;
+
+            button.disabled = true;
+            let queuedAll = false;
+            try {
+                for (const [index, trackButton] of tracks.entries()) {
+                    button.textContent = `Queueing ${index + 1}/${tracks.length}`;
+                    const queued = await enqueueSong({
+                        kind: "video",
+                        title: trackButton.dataset.title,
+                        videoId: trackButton.dataset.videoId,
+                        thumbnail: trackButton.dataset.thumbnail
+                    }, trackButton, youtubeEnqueueOptions());
+                    if (!queued) return;
+                }
+                queuedAll = true;
+                button.textContent = "Queued all";
+            } finally {
+                const resetButton = () => {
+                    button.textContent = "Play all";
+                    button.disabled = false;
+                };
+                if (queuedAll) {
+                    window.setTimeout(resetButton, 5000);
+                } else {
+                    resetButton();
+                }
+            }
         });
     </script>
 </body>
