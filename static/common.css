@@ -1441,6 +1441,18 @@ body.center-player-page .main.shift {
   overflow-wrap: anywhere;
 }
 
+.library-title-row h3 a,
+.library-detail-card a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.library-title-row h3 a:hover,
+.library-detail-card a:hover {
+  color: var(--spotify-green);
+  text-decoration: underline;
+}
+
 .library-count,
 .library-subtitle,
 .library-listens {
@@ -1485,6 +1497,13 @@ body.center-player-page .main.shift {
 .library-song-main > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.library-track-duration {
+  flex: 0 0 auto;
+  color: #aaa;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .library-track-play.queue-icon-btn {
@@ -1552,6 +1571,73 @@ body.center-player-page .main.shift {
 .library-empty,
 .library-notice {
   color: #aaa;
+}
+
+.library-detail-page {
+  display: grid;
+  gap: 18px;
+}
+
+.library-back-link {
+  width: fit-content;
+  color: #bbb;
+  text-decoration: none;
+}
+
+.library-back-link:hover {
+  color: var(--spotify-green);
+}
+
+.library-detail-card .library-art {
+  flex-basis: 96px;
+  width: 96px;
+  height: 96px;
+}
+
+.library-detail-card h1 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.35rem;
+}
+
+.library-detail-section-title,
+.library-detail-section > h2 {
+  margin: 20px 0 12px;
+}
+
+.library-detail-section {
+  grid-column: 1 / -1;
+}
+
+.library-catalog-track {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.library-catalog-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.library-catalog-link:hover {
+  border-color: var(--spotify-green);
+}
+
+.library-catalog-link .library-art {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+}
+
+.library-catalog-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================

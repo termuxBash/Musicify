@@ -2,6 +2,8 @@ from flask import Flask
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from apps.local.routes import local_bp
+from apps.radio.routes import radio_bp
 from apps.yt import routes
 from core import history_db
 from services import yt_service
@@ -24,6 +26,7 @@ def test_library_groups_history_tracks_with_listen_counts(tmp_path, monkeypatch)
             track_name=title,
             artist_name=artist,
             album_name=album,
+            duration_ms=185000 if title == "Song One" else 203000,
         )
 
     history_db.upsert_song(
@@ -44,11 +47,105 @@ def test_library_groups_history_tracks_with_listen_counts(tmp_path, monkeypatch)
     assert artist["song_count"] == 2
     assert [song["title"] for song in artist["songs"]] == ["Song One", "Song Two"]
     assert [song["listens"] for song in artist["songs"]] == [4, 2]
+    assert [song["duration"] for song in artist["songs"]] == ["3:05", "3:23"]
 
     album = response.json["albums"][0]
     assert album["name"] == "Album One"
     assert album["song_count"] == 3
     assert [song["title"] for song in album["songs"]] == ["Song One", "Song Two"]
+
+
+def test_artist_detail_shows_history_and_ytmusic_sections(tmp_path, monkeypatch):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    history_db.set_active_table("history")
+    history_db.add_entry("history", "ABBA - History Song", "abcdefghijk")
+    history_db.upsert_song(
+        "abcdefghijk",
+        "ABBA - History Song",
+        track_name="History Song",
+        artist_name="ABBA",
+        duration_ms=214000,
+    )
+
+    class FakeYTMusic:
+        def search(self, query, filter, limit):
+            assert (query, filter, limit) == ("ABBA", "artists", 20)
+            return [{"artist": "ABBA", "browseId": "channel-id"}]
+
+        def get_artist(self, browse_id):
+            assert browse_id == "channel-id"
+            return {
+                "name": "ABBA",
+                "subscribers": "100K",
+                "thumbnails": [{"url": "https://example.test/abba.jpg"}],
+                "songs": {"results": [{
+                    "videoId": "ZYXWVUTSRQP",
+                    "title": "YT Music Song",
+                    "duration": "3:20",
+                }]},
+                "albums": {"results": [{
+                    "title": "Arrival",
+                    "browseId": "MPREb_arrival",
+                }]},
+            }
+
+    monkeypatch.setattr(routes, "YTMusic", FakeYTMusic)
+    app = Flask(__name__, template_folder="../templates")
+    app.player = SimpleNamespace()
+    app.register_blueprint(local_bp, url_prefix="/local")
+    app.register_blueprint(radio_bp, url_prefix="/radio")
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    response = app.test_client().get("/youtube/artist/ABBA")
+
+    assert response.status_code == 200
+    assert b"History Song" in response.data
+    assert b"3:34" in response.data
+    assert b"YT Music Song" in response.data
+    assert b"Arrival" in response.data
+    assert b"/youtube/album/Arrival" in response.data
+
+
+def test_album_detail_shows_clickable_tracks(tmp_path, monkeypatch):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+
+    class FakeYTMusic:
+        def search(self, query, filter, limit):
+            assert (query, filter, limit) == ("Arrival", "albums", 20)
+            return [{"title": "Arrival", "browseId": "MPREb_arrival"}]
+
+        def get_album(self, browse_id):
+            assert browse_id == "MPREb_arrival"
+            return {
+                "title": "Arrival",
+                "type": "Album",
+                "year": "1976",
+                "trackCount": 1,
+                "artists": [{"name": "ABBA"}],
+                "thumbnails": [{"url": "https://example.test/arrival.jpg"}],
+                "tracks": [{
+                    "videoId": "ZYXWVUTSRQP",
+                    "title": "Dancing Queen",
+                    "duration": "3:54",
+                    "artists": [{"name": "ABBA"}],
+                }],
+            }
+
+    monkeypatch.setattr(routes, "YTMusic", FakeYTMusic)
+    app = Flask(__name__, template_folder="../templates")
+    app.player = SimpleNamespace()
+    app.register_blueprint(local_bp, url_prefix="/local")
+    app.register_blueprint(radio_bp, url_prefix="/radio")
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    response = app.test_client().get(
+        "/youtube/album/Arrival?browseId=MPREb_arrival"
+    )
+
+    assert response.status_code == 200
+    assert b"Dancing Queen" in response.data
+    assert b"3:54" in response.data
+    assert b"/youtube/artist/ABBA" in response.data
 
 
 def test_artist_metadata_proxies_deezer_results(monkeypatch):

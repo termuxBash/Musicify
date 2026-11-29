@@ -96,7 +96,10 @@
                 const titleRow = document.createElement("div");
                 titleRow.className = "library-title-row";
                 const name = document.createElement("h3");
-                name.textContent = entry.name;
+                const nameLink = document.createElement("a");
+                nameLink.href = API_PREFIX + "/" + type + "/" + encodeURIComponent(entry.name);
+                nameLink.textContent = entry.name;
+                name.appendChild(nameLink);
                 const count = document.createElement("span");
                 count.className = "library-count";
                 count.textContent = entry.song_count + " / —";
@@ -144,6 +147,11 @@
                     const songTitle = document.createElement("span");
                     songTitle.textContent = song.title;
                     songMain.append(playButton, songTitle);
+                    const duration = song.duration || "";
+                    const durationText = document.createElement("span");
+                    durationText.className = "library-track-duration";
+                    durationText.textContent = duration || "—";
+                    songMain.appendChild(durationText);
                     const listens = document.createElement("span");
                     listens.className = "library-listens";
                     listens.textContent = song.listens + " listens";

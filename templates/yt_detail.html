@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+{% set show_incogni = true %}
+{% set show_live_lyrics = true %}
+{% set page_title = page_title ~ " - Musicify Pro" %}
+{% set switch_player_url = url_for('local.browse') %}
+{% set switch_player_label = "Local Player" %}
+{% include "_head.html" %}
+
+<body class="center-player-page">
+    {% include "_nav.html" %}
+    {% include "_side_panel.html" %}
+
+    <main class="main-content library-detail-page">
+        <a class="library-back-link" href="{{ api_prefix }}/">← Back to library</a>
+        {% if detail_error %}
+        <p class="library-notice">{{ detail_error }}</p>
+        {% elif detail %}
+        <article class="library-card library-detail-card">
+            <div class="library-card-header">
+                {% if detail.thumbnail %}
+                <img class="library-art" src="{{ detail.thumbnail }}" alt="" referrerpolicy="no-referrer">
+                {% endif %}
+                <div class="library-card-details">
+                    <div class="library-title-row">
+                        <h1>{{ detail.name }}</h1>
+                        <span class="library-count">{{ detail.count }}</span>
+                    </div>
+                    {% if detail.subtitle %}
+                    <p class="library-subtitle">
+                        {% if detail_type == "album" and album_artists %}
+                        {% for artist in album_artists %}
+                        {% if not loop.first %}, {% endif %}
+                        <a href="{{ url_for('youtube.artist_detail', name=artist.name) }}">{{ artist.name }}</a>
+                        {% endfor %}
+                        {% if detail.subtitle %} · {{ detail.subtitle.split(' · ')[1:]|join(' · ') }}{% endif %}
+                        {% else %}
+                        {{ detail.subtitle }}
+                        {% endif %}
+                    </p>
+                    {% endif %}
+                </div>
+            </div>
+            {% if detail_type == "artist" %}
+            <h2 class="library-detail-section-title">From your history</h2>
+            {% if history_songs %}
+            <ul class="library-song-list">
+                {% for song in history_songs %}
+                <li>
+                    <div class="library-song-main">
+                        <button type="button" class="library-track-play queue-icon-btn"
+                            title="Play song" aria-label="Play {{ song.title }}"
+                            data-title="{{ song.title }}" data-video-id="{{ song.videoId }}"
+                            data-thumbnail="https://img.youtube.com/vi/{{ song.videoId }}/hqdefault.jpg">
+                            <img class="library-track-thumbnail"
+                                src="https://i.ytimg.com/vi/{{ song.videoId }}/default.jpg" alt="" loading="lazy">
+                            <span class="library-play-overlay">
+                                <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
+                                    <polygon points="6,3 20,12 6,21"></polygon>
+                                </svg>
+                                <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
+                                <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                            </span>
+                        </button>
+                        <span>{{ song.title }}</span>
+                        <span class="library-track-duration">{{ song.duration or "—" }}</span>
+                    </div>
+                    <span class="library-listens">{{ song.listens }} listens</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="library-empty">No songs by this artist in your active history table.</p>
+            {% endif %}
+            {% endif %}
+        </article>
+
+        {% if detail_type == "artist" %}
+        {% for section in catalog_sections %}
+        <section class="library-panel library-detail-section">
+            <h2>{{ section.title }}</h2>
+            {% if section.type == "tracks" %}
+            <div class="library-cards">
+                {% for song in section["items"] %}
+                <article class="library-card library-catalog-track">
+                    <div class="library-song-main">
+                        <button type="button" class="library-track-play queue-icon-btn"
+                            title="Play song" aria-label="Play {{ song.title }}"
+                            data-title="{{ song.title }}" data-video-id="{{ song.videoId }}"
+                            data-thumbnail="{{ song.thumbnail or ('https://img.youtube.com/vi/' ~ song.videoId ~ '/hqdefault.jpg') }}">
+                            <img class="library-track-thumbnail"
+                                src="{{ song.thumbnail or ('https://i.ytimg.com/vi/' ~ song.videoId ~ '/default.jpg') }}"
+                                alt="" loading="lazy">
+                            <span class="library-play-overlay">
+                                <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
+                                    <polygon points="6,3 20,12 6,21"></polygon>
+                                </svg>
+                                <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
+                                <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                            </span>
+                        </button>
+                        <span>{{ song.title }}</span>
+                        <span class="library-track-duration">{{ song.duration or "—" }}</span>
+                    </div>
+                    {% if song.artists %}
+                    <p class="library-subtitle">
+                        {% for artist in song.artists %}
+                        {% if not loop.first %}, {% endif %}
+                        <a href="{{ url_for('youtube.artist_detail', name=artist.name) }}">{{ artist.name }}</a>
+                        {% endfor %}
+                    </p>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="library-cards">
+                {% for item in section["items"] %}
+                <a class="library-card library-catalog-link"
+                    {% if section.type == "albums" %}
+                    href="{{ url_for('youtube.album_detail', name=item.title, browseId=item.browseId) }}"
+                    {% elif section.type == "artists" %}
+                    href="{{ url_for('youtube.artist_detail', name=item.title) }}"
+                    {% else %}
+                    href="https://music.youtube.com/playlist?list={{ item.browseId|urlencode }}"
+                    target="_blank" rel="noopener noreferrer"
+                    {% endif %}>
+                    {% if item.thumbnail %}<img class="library-art" src="{{ item.thumbnail }}" alt="" loading="lazy">{% endif %}
+                    <span class="library-catalog-title">{{ item.title }}</span>
+                    {% if item.year %}<span class="library-subtitle">{{ item.year }}</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+        {% endfor %}
+        {% elif detail_type == "album" %}
+        <section class="library-panel library-detail-section">
+            <h2>Songs</h2>
+            {% if album_tracks %}
+            <ul class="library-song-list">
+                {% for song in album_tracks %}
+                <li>
+                    <div class="library-song-main">
+                        <button type="button" class="library-track-play queue-icon-btn"
+                            title="Play song" aria-label="Play {{ song.title }}"
+                            data-title="{{ song.title }}" data-video-id="{{ song.videoId }}"
+                            data-thumbnail="{{ song.thumbnail or ('https://img.youtube.com/vi/' ~ song.videoId ~ '/hqdefault.jpg') }}">
+                            <img class="library-track-thumbnail"
+                                src="{{ song.thumbnail or ('https://i.ytimg.com/vi/' ~ song.videoId ~ '/default.jpg') }}"
+                                alt="" loading="lazy">
+                            <span class="library-play-overlay">
+                                <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
+                                    <polygon points="6,3 20,12 6,21"></polygon>
+                                </svg>
+                                <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
+                                <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                            </span>
+                        </button>
+                        <span>{{ song.title }}</span>
+                        <span class="library-track-duration">{{ song.duration or "—" }}</span>
+                    </div>
+                    {% if song.artists %}
+                    <p class="library-subtitle">
+                        {% for artist in song.artists %}
+                        {% if not loop.first %}, {% endif %}
+                        <a href="{{ url_for('youtube.artist_detail', name=artist.name) }}">{{ artist.name }}</a>
+                        {% endfor %}
+                    </p>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="library-empty">No tracks are available for this album.</p>
+            {% endif %}
+        </section>
+        {% endif %}
+        {% endif %}
+    </main>
+
+    {% include "_player_bar.html" %}
+    <script>
+        window.API_PREFIX = {{ api_prefix|tojson }};
+        window.CURRENT_OWNER = "youtube";
+    </script>
+    <script src="{{ url_for('static', filename='common.js') }}"></script>
+    <script>
+        document.querySelectorAll(".library-track-play").forEach((button) => {
+            button.addEventListener("click", () => {
+                const song = {
+                    kind: "video",
+                    title: button.dataset.title,
+                    videoId: button.dataset.videoId,
+                    thumbnail: button.dataset.thumbnail
+                };
+                const route = window.incogniMode ? "/enqueue_incognito" : "/enqueue";
+                enqueueSong(song, button, {
+                    enqueueUrl: window.API_PREFIX + route,
+                    acquireUrl: window.API_PREFIX + "/acquire",
+                    payload: (track) => track,
+                    takeoverOwners: ["local", "playlist", "radio"]
+                });
+            });
+        });
+    </script>
+</body>
+</html>
