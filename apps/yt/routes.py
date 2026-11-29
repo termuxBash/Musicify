@@ -61,10 +61,10 @@ def _format_duration(duration_ms):
 
 
 def _get_history_songs(*, artist_name=None, album_name=None):
-    from core.history_db import create_table, get_active_table, get_connection, init_db
+    from core.history_db import _safe_table, create_table, get_active_table, get_connection, init_db
 
     init_db()
-    table = _validate_table_name(get_active_table())
+    table = _safe_table(get_active_table(), allow_create=True)
     create_table(table)
     conditions = []
     params = []
