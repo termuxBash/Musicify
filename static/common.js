@@ -46,7 +46,9 @@ function setPlayingThumbnail(source) {
   const thumbnail = document.getElementById("playing-thumb");
   if (!thumbnail) return;
 
-  thumbnail.src = source;
+  if (thumbnail.getAttribute("src") !== source) {
+    thumbnail.src = source;
+  }
   thumbnail.classList.toggle(
     "vector-thumbnail",
     /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source),
@@ -57,7 +59,9 @@ function setExpandedThumbnail(source) {
   const thumbnail = document.getElementById("nowPlayingModalThumb");
   if (!thumbnail) return;
 
-  thumbnail.src = source;
+  if (thumbnail.getAttribute("src") !== source) {
+    thumbnail.src = source;
+  }
   thumbnail.classList.toggle(
     "vector-thumbnail",
     /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source),
@@ -676,12 +680,14 @@ function openNowPlaying() {
   syncNowPlayingBounds();
   modal?.classList.add("open");
   document.body.classList.add("now-playing-modal-open");
+  startSystemMonitorClock();
   setupNowPlayingSwipe();
 }
 
 function closeNowPlaying() {
   document.getElementById("nowPlayingModal")?.classList.remove("open");
   document.body.classList.remove("now-playing-modal-open");
+  stopSystemMonitorClock();
 }
 
 const systemMonitorTimeFormatter = new Intl.DateTimeFormat(undefined, {
@@ -694,7 +700,17 @@ const systemMonitorWeekdayFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: "long",
 });
 
+let systemMonitorClockTimer = null;
+
+function stopSystemMonitorClock() {
+  if (systemMonitorClockTimer !== null) {
+    window.clearTimeout(systemMonitorClockTimer);
+    systemMonitorClockTimer = null;
+  }
+}
+
 function updateSystemMonitorClock() {
+  systemMonitorClockTimer = null;
   const timeEl = document.getElementById("systemMonitorTime");
   const dateEl = document.getElementById("systemMonitorDate");
   if (!timeEl || !dateEl) return;
@@ -716,10 +732,14 @@ function updateSystemMonitorClock() {
 
   if (timeEl.textContent !== time) timeEl.textContent = time;
   if (dateEl.textContent !== date) dateEl.textContent = date;
+  systemMonitorClockTimer = window.setTimeout(updateSystemMonitorClock, 1000);
 }
 
-updateSystemMonitorClock();
-window.setInterval(updateSystemMonitorClock, 1000);
+function startSystemMonitorClock() {
+  if (systemMonitorClockTimer === null) {
+    updateSystemMonitorClock();
+  }
+}
 
 function syncNowPlayingBounds() {
   const modal = document.getElementById("nowPlayingModal");
@@ -1554,6 +1574,7 @@ function formatPlaybackTime(seconds) {
 
 let playbackTimeline = null;
 const PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS = 1000;
+let renderedQueueSignature = null;
 
 function getLyricIndexAtTime(lines, elapsedSeconds) {
   let activeIndex = null;
@@ -1684,6 +1705,60 @@ function startPlaybackTimelineTicker() {
   );
 }
 
+function updatePlayingTitleTicker(
+  title,
+  titleEl,
+  titleTrackEl,
+  titleTextEl,
+) {
+  if (
+    !titleEl ||
+    !titleTrackEl ||
+    !titleTextEl ||
+    (titleTextEl.textContent === title &&
+      titleEl.dataset.tickerTitle === title)
+  ) {
+    return;
+  }
+
+  titleEl.dataset.tickerTitle = title;
+  titleTextEl.textContent = title;
+  titleTrackEl.querySelector(".ticker-item[aria-hidden='true']")?.remove();
+  titleEl.classList.remove("ticker");
+
+  requestAnimationFrame(() => {
+    const shouldTicker = titleTextEl.scrollWidth > titleEl.clientWidth;
+    if (shouldTicker) {
+      const clone = titleTextEl.cloneNode(true);
+      clone.removeAttribute("id");
+      clone.setAttribute("aria-hidden", "true");
+      titleTrackEl.appendChild(clone);
+      const duration = Math.max(9, +(titleTextEl.scrollWidth / 40).toFixed(1));
+      titleTrackEl.style.animationDuration = `${duration}s`;
+    } else {
+      titleTrackEl.style.animationDuration = "";
+    }
+    titleEl.classList.toggle("ticker", shouldTicker);
+  });
+}
+
+function refreshPlayingTitleTicker() {
+  const titleEl = document.getElementById("playing-title");
+  const titleTrackEl = document.getElementById("playing-title-track");
+  const titleTextEl = document.getElementById("playing-title-text");
+  if (!titleEl || !titleTrackEl || !titleTextEl) return;
+
+  delete titleEl.dataset.tickerTitle;
+  updatePlayingTitleTicker(
+    titleTextEl.textContent,
+    titleEl,
+    titleTrackEl,
+    titleTextEl,
+  );
+}
+
+window.addEventListener("resize", refreshPlayingTitleTicker);
+
 async function updateStats() {
   try {
     const res = await fetch("/stats");
@@ -1757,19 +1832,20 @@ async function updateStats() {
       return;
     }
 
-    // ==========================================
-    // CLEAN READABLE PLAYER DATA RENDERING
-    // ==========================================
     const cpuLoadEl = document.getElementById("cpu-load");
     if (cpuLoadEl) {
       const hasCpuLoad =
         typeof data.cpu === "number" && Number.isFinite(data.cpu);
-      cpuLoadEl.textContent = hasCpuLoad ? data.cpu + "%" : "🚫️";
-      cpuLoadEl.title = hasCpuLoad ? "" : "CPU status unavailable";
-      cpuLoadEl.setAttribute(
-        "aria-label",
-        hasCpuLoad ? `CPU usage: ${data.cpu}%` : "CPU status unavailable",
-      );
+      const cpuText = hasCpuLoad ? data.cpu + "%" : "🚫️";
+      const cpuTitle = hasCpuLoad ? "" : "CPU status unavailable";
+      const cpuLabel = hasCpuLoad
+        ? `CPU usage: ${data.cpu}%`
+        : "CPU status unavailable";
+      if (cpuLoadEl.textContent !== cpuText) cpuLoadEl.textContent = cpuText;
+      if (cpuLoadEl.title !== cpuTitle) cpuLoadEl.title = cpuTitle;
+      if (cpuLoadEl.getAttribute("aria-label") !== cpuLabel) {
+        cpuLoadEl.setAttribute("aria-label", cpuLabel);
+      }
     }
 
     const powerButton = document.getElementById("powerButton");
@@ -1777,18 +1853,21 @@ async function updateStats() {
       const powerState =
         data.bose_power_state || (data.bose_is_on ? "on" : "off");
       const isDisconnected = powerState === "disconnected";
-      powerButton.classList.toggle("is-on", powerState === "on");
-      powerButton.classList.toggle("is-off", powerState === "off");
-      powerButton.classList.toggle("is-disconnected", isDisconnected);
-      const powerIcon = `<img src="/static/power-off-solid-full.svg" alt="Power" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" />`;
-      powerButton.innerHTML = isDisconnected ? "🚫️" : `POWER ${powerIcon}`;
-      powerButton.disabled = isDisconnected;
-      powerButton.setAttribute(
-        "aria-label",
-        isDisconnected
-          ? "Bose speaker status unavailable"
-          : `Bose speaker power status: ${powerState}`,
-      );
+      if (powerButton.dataset.powerState !== powerState) {
+        powerButton.dataset.powerState = powerState;
+        powerButton.classList.toggle("is-on", powerState === "on");
+        powerButton.classList.toggle("is-off", powerState === "off");
+        powerButton.classList.toggle("is-disconnected", isDisconnected);
+        const powerIcon = `<img src="/static/power-off-solid-full.svg" alt="Power" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" />`;
+        powerButton.innerHTML = isDisconnected ? "🚫️" : `POWER ${powerIcon}`;
+        powerButton.disabled = isDisconnected;
+        powerButton.setAttribute(
+          "aria-label",
+          isDisconnected
+            ? "Bose speaker status unavailable"
+            : `Bose speaker power status: ${powerState}`,
+        );
+      }
     }
 
     if (!volumeDebounceTimer) {
@@ -1796,13 +1875,15 @@ async function updateStats() {
         .querySelectorAll(".volume-cluster input[type='range']")
         .forEach((volSlider) => {
           if (document.activeElement !== volSlider) {
-            volSlider.value = data.volume;
+            const volume = String(data.volume);
+            if (volSlider.value !== volume) volSlider.value = volume;
           }
         });
       document
         .querySelectorAll(".volume-cluster .vol-val")
         .forEach((volVal) => {
-          volVal.textContent = data.volume + "%";
+          const volumeText = data.volume + "%";
+          if (volVal.textContent !== volumeText) volVal.textContent = volumeText;
         });
     }
 
@@ -1840,57 +1921,58 @@ async function updateStats() {
             : "PAUSED";
 
       if (titleEl && titleTrackEl && titleTextEl) {
-        titleTextEl.textContent = title;
-        const existingClone = titleTrackEl.querySelector(
-          ".ticker-item[aria-hidden='true']",
-        );
-        if (existingClone) existingClone.remove();
-        titleEl.classList.remove("ticker");
-
-        requestAnimationFrame(() => {
-          const shouldTicker = titleTextEl.scrollWidth > titleEl.clientWidth;
-          if (shouldTicker) {
-            const clone = titleTextEl.cloneNode(true);
-            clone.removeAttribute("id");
-            clone.setAttribute("aria-hidden", "true");
-            titleTrackEl.appendChild(clone);
-            const duration = Math.max(9, +(titleTextEl.scrollWidth / 40).toFixed(1));
-            titleTrackEl.style.animationDuration = `${duration}s`;
-          } else {
-            titleTrackEl.style.animationDuration = "";
-          }
-          titleEl.classList.toggle("ticker", shouldTicker);
-        });
+        updatePlayingTitleTicker(title, titleEl, titleTrackEl, titleTextEl);
       }
 
       if (thumbEl) {
         setPlayingThumbnail(thumbnail);
       }
-      if (statusEl) statusEl.textContent = playbackStatus;
+      if (statusEl && statusEl.textContent !== playbackStatus) {
+        statusEl.textContent = playbackStatus;
+      }
       if (modalThumbEl) {
         setExpandedThumbnail(modalThumbnail);
       }
-      if (modalTitleEl) modalTitleEl.textContent = title;
+      if (modalTitleEl && modalTitleEl.textContent !== title) {
+        modalTitleEl.textContent = title;
+      }
       if (modalLyricsSourceEl) {
         const source = data.lyrics_source;
-        modalLyricsSourceEl.textContent = source ? `[${source}]` : "";
-        modalLyricsSourceEl.hidden = !source;
+        const sourceText = source ? `[${source}]` : "";
+        if (modalLyricsSourceEl.textContent !== sourceText) {
+          modalLyricsSourceEl.textContent = sourceText;
+        }
+        const sourceIsHidden = !source;
+        if (modalLyricsSourceEl.hidden !== sourceIsHidden) {
+          modalLyricsSourceEl.hidden = sourceIsHidden;
+        }
       }
-      if (modalStatusEl) modalStatusEl.textContent = playbackStatus;
+      if (modalStatusEl && modalStatusEl.textContent !== playbackStatus) {
+        modalStatusEl.textContent = playbackStatus;
+      }
     } else {
-      if (titleTextEl) titleTextEl.textContent = "Ready to stream";
+      if (titleTextEl && titleTextEl.textContent !== "Ready to stream") {
+        titleTextEl.textContent = "Ready to stream";
+      }
       if (titleTrackEl) {
         const existingClone = titleTrackEl.querySelector(
           ".ticker-item[aria-hidden='true']",
         );
         if (existingClone) existingClone.remove();
-        titleTrackEl.style.animationDuration = "";
+        if (titleTrackEl.style.animationDuration) {
+          titleTrackEl.style.animationDuration = "";
+        }
       }
-      if (titleEl) titleEl.classList.remove("ticker");
-      if (thumbEl) thumbEl.src = defaultSpeakerThumb;
-      if (statusEl) statusEl.textContent = "IDLE";
+      if (titleEl) {
+        delete titleEl.dataset.tickerTitle;
+        titleEl.classList.remove("ticker");
+      }
+      if (thumbEl) setPlayingThumbnail(defaultSpeakerThumb);
+      if (statusEl && statusEl.textContent !== "IDLE") {
+        statusEl.textContent = "IDLE";
+      }
       if (lyricsEl) {
-        lyricsEl.textContent = "";
+        if (lyricsEl.textContent) lyricsEl.textContent = "";
         lyricsEl.classList.remove("lyrics-translated");
         const playerBar = lyricsEl.closest(".player-bar");
         if (playerBar) {
@@ -1901,12 +1983,18 @@ async function updateStats() {
       if (modalThumbEl) {
         setExpandedThumbnail("/static/speaker.svg");
       }
-      if (modalTitleEl) modalTitleEl.textContent = "Ready to stream";
-      if (modalLyricsSourceEl) {
-        modalLyricsSourceEl.textContent = "";
-        modalLyricsSourceEl.hidden = true;
+      if (modalTitleEl && modalTitleEl.textContent !== "Ready to stream") {
+        modalTitleEl.textContent = "Ready to stream";
       }
-      if (modalStatusEl) modalStatusEl.textContent = "IDLE";
+      if (modalLyricsSourceEl) {
+        if (modalLyricsSourceEl.textContent) {
+          modalLyricsSourceEl.textContent = "";
+        }
+        if (!modalLyricsSourceEl.hidden) modalLyricsSourceEl.hidden = true;
+      }
+      if (modalStatusEl && modalStatusEl.textContent !== "IDLE") {
+        modalStatusEl.textContent = "IDLE";
+      }
       renderModalLyrics(modalLyricsEl, [], null, "");
     }
 
@@ -1917,11 +2005,15 @@ async function updateStats() {
       !activeQueueGesture &&
       !queueMutationInProgress
     ) {
-      if (!data.queue || data.queue.length === 0) {
+      const queue = Array.isArray(data.queue) ? data.queue : [];
+      const queueSignature = JSON.stringify(
+        queue.map((song) => [song.title, song.thumbnail, song._precache_status]),
+      );
+      if (queue.length === 0 && queueSignature !== renderedQueueSignature) {
         qList.textContent = "No songs queued";
-      } else {
+      } else if (queueSignature !== renderedQueueSignature) {
         qList.replaceChildren(
-          ...data.queue.map((song, index) => {
+          ...queue.map((song, index) => {
             const wrapper = document.createElement("div");
             wrapper.className = "queue-item-wrapper";
             wrapper.dataset.queueIndex = index;
@@ -2006,10 +2098,13 @@ async function updateStats() {
           }),
         );
       }
+      renderedQueueSignature = queueSignature;
     }
 
     const lyricsToggle = document.getElementById("lyricsToggle");
-    if (lyricsToggle) lyricsToggle.checked = data.show_lyrics;
+    if (lyricsToggle && lyricsToggle.checked !== data.show_lyrics) {
+      lyricsToggle.checked = data.show_lyrics;
+    }
 
     const lyricsOffsetOnlineInput = document.getElementById(
       "lyricsOffsetOnlineMs",
@@ -2057,20 +2152,44 @@ async function updateStats() {
 }
 
 // --- FOCUS-AWARE POLLING MANAGER ---
-let statsInterval = null;
+let statsTimeout = null;
+let statsPollingActive = false;
+let statsPollInProgress = false;
 const STATS_POLL_INTERVAL_MS = 2000;
 
+function scheduleStatsPolling(delay = 0) {
+  if (
+    !statsPollingActive ||
+    statsTimeout !== null ||
+    statsPollInProgress
+  ) {
+    return;
+  }
+
+  statsTimeout = window.setTimeout(async () => {
+    statsTimeout = null;
+    statsPollInProgress = true;
+    try {
+      await updateStats();
+    } finally {
+      statsPollInProgress = false;
+      scheduleStatsPolling(STATS_POLL_INTERVAL_MS);
+    }
+  }, delay);
+}
+
 function startStatsPolling() {
-  if (!statsInterval) {
-    updateStats(); // Refresh immediately when focus is gained
-    statsInterval = setInterval(updateStats, STATS_POLL_INTERVAL_MS);
+  if (!statsPollingActive) {
+    statsPollingActive = true;
+    scheduleStatsPolling();
   }
 }
 
 function stopStatsPolling() {
-  if (statsInterval) {
-    clearInterval(statsInterval);
-    statsInterval = null;
+  statsPollingActive = false;
+  if (statsTimeout !== null) {
+    window.clearTimeout(statsTimeout);
+    statsTimeout = null;
   }
 }
 
@@ -2078,18 +2197,22 @@ function stopStatsPolling() {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     stopStatsPolling();
+    stopSystemMonitorClock();
   } else {
     startStatsPolling();
+    startSystemMonitorClock();
   }
 });
 
 window.addEventListener("blur", () => {
   stopStatsPolling();
+  stopSystemMonitorClock();
 });
 
 window.addEventListener("focus", () => {
   if (!document.hidden) {
     startStatsPolling();
+    startSystemMonitorClock();
   }
 });
 

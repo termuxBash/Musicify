@@ -1,6 +1,7 @@
 import sys
 import signal
 from flask import Flask, redirect, request, url_for, Response
+from flask_compress import Compress
 
 from core.bose_routes import bose_control_bp
 from core.stats import stats_bp
@@ -20,6 +21,7 @@ from services.lyrics_service import LyricsService
 def create_app():
     setup_logging()
     app = Flask(__name__)
+    Compress(app)
     app.config['song_queue'] = deque()
     app.config['current_song'] = None
 

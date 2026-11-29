@@ -1367,11 +1367,21 @@ body.center-player-page .main.shift {
   gap: 10px;
 }
 
+.yt-results .search-result-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
+  gap: clamp(0.5rem, 1.25vw, 0.875rem);
+}
+
 .search-circle-row {
   display: flex;
   gap: 16px;
   overflow-x: auto;
   padding: 4px 2px 12px;
+}
+
+.yt-results .search-circle-row {
+  gap: clamp(0.75rem, 1.5vw, 1rem);
+  overscroll-behavior-inline: contain;
 }
 
 .search-circle-card {
@@ -1426,6 +1436,7 @@ body.center-player-page .main.shift {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: 0.78rem;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -2640,14 +2651,22 @@ body:has(#sidePanel.open) .player-bar {
   background: var(--power-on-gradient);
   color: #111;
   box-shadow: 0 5px 16px #1a46;
-  animation: power-on-glow 1.8s ease-in-out infinite;
 }
 
 .power-btn.is-off {
   color: var(--button-text);
   background: var(--power-off-gradient);
   box-shadow: 0 5px 14px #b224;
-  animation: power-off-glow 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .power-btn.is-on {
+    animation: power-on-glow 1.8s ease-in-out infinite;
+  }
+
+  .power-btn.is-off {
+    animation: power-off-glow 1.8s ease-in-out infinite;
+  }
 }
 
 .power-btn.is-disconnected {
@@ -2657,7 +2676,6 @@ body:has(#sidePanel.open) .player-bar {
   box-shadow:
     0 0 0 1px #fff3,
     0 4px 12px #1125;
-  animation: none;
 }
 
 .power-btn:disabled {
@@ -2767,6 +2785,13 @@ input:checked + .slider:before {
 .switch input:focus-visible + .slider {
   outline: 2px solid #fff;
   outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-playing-info h4.ticker .ticker-track,
+  .queue-icon-btn.status-loading .status-icon-spinner {
+    animation: none;
+  }
 }
 
 /* ==========================================================================
