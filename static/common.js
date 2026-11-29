@@ -684,27 +684,38 @@ function closeNowPlaying() {
   document.body.classList.remove("now-playing-modal-open");
 }
 
+const systemMonitorTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+const systemMonitorWeekdayFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+});
+
 function updateSystemMonitorClock() {
   const timeEl = document.getElementById("systemMonitorTime");
   const dateEl = document.getElementById("systemMonitorDate");
   if (!timeEl || !dateEl) return;
+  if (
+    document.hidden ||
+    !document.documentElement.classList.contains("is-tv-layout") ||
+    !document.body.classList.contains("now-playing-modal-open")
+  ) {
+    return;
+  }
 
   const now = new Date();
-  const time = new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  }).format(now);
-  const weekday = new Intl.DateTimeFormat(undefined, {
-    weekday: "long",
-  }).format(now);
+  const time = systemMonitorTimeFormatter.format(now);
+  const weekday = systemMonitorWeekdayFormatter.format(now);
   const day = String(now.getDate()).padStart(2, "0");
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const year = now.getFullYear();
+  const date = `${weekday}, ${day}/${month}/${year}`;
 
-  timeEl.textContent = time;
-  dateEl.textContent = `${weekday}, ${day}/${month}/${year}`;
+  if (timeEl.textContent !== time) timeEl.textContent = time;
+  if (dateEl.textContent !== date) dateEl.textContent = date;
 }
 
 updateSystemMonitorClock();
@@ -1009,6 +1020,16 @@ function renderModalLyrics(
 }
 
 function renderLyricText(element, text) {
+  if (
+    element.id === "live-lyrics" &&
+    element.dataset.renderedLyricText === text
+  ) {
+    return;
+  }
+  if (element.id === "live-lyrics") {
+    element.dataset.renderedLyricText = text;
+  }
+
   const separatorIndex = text.indexOf("|");
   if (separatorIndex === -1) {
     element.textContent = text;
@@ -1532,6 +1553,7 @@ function formatPlaybackTime(seconds) {
 }
 
 let playbackTimeline = null;
+const PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS = 1000;
 
 function getLyricIndexAtTime(lines, elapsedSeconds) {
   let activeIndex = null;
@@ -1603,27 +1625,20 @@ function updateNowPlayingTimeline(elapsed, duration, isPlaying) {
     const lines = Array.isArray(playbackTimeline.lines)
       ? playbackTimeline.lines
       : [];
-    const hasTimings = lines.some((line) => {
-      const rawTime = line?.time;
-      return (
-        rawTime !== null &&
-        rawTime !== undefined &&
-        rawTime !== "" &&
-        Number.isFinite(Number(rawTime))
-      );
-    });
-
     const offsetSeconds = Number(playbackTimeline.lyricsOffsetMs || 0) / 1000;
-    const lyricIndex = hasTimings
+    const lyricIndex = playbackTimeline.hasTimedLyrics
       ? getLyricIndexAtTime(lines, safeElapsed + offsetSeconds)
       : getEstimatedLyricIndex(lines, safeElapsed + offsetSeconds, playbackTimeline.duration);
-    renderModalLyrics(
-      modalLyrics,
-      lines,
-      lyricIndex,
-      playbackTimeline.title,
-      playbackTimeline.radioUrl,
-    );
+    if (playbackTimeline.lastRenderedLyricIndex !== lyricIndex) {
+      renderModalLyrics(
+        modalLyrics,
+        lines,
+        lyricIndex,
+        playbackTimeline.title,
+        playbackTimeline.radioUrl,
+      );
+      playbackTimeline.lastRenderedLyricIndex = lyricIndex;
+    }
     if (liveLyrics) {
       const activeLine =
         lyricIndex !== null && lines[lyricIndex]
@@ -1637,18 +1652,36 @@ function updateNowPlayingTimeline(elapsed, duration, isPlaying) {
 }
 
 function startPlaybackTimelineTicker() {
-  if (window.playbackTimelineTicker) return;
-  window.playbackTimelineTicker = window.requestAnimationFrame(function tick() {
-    if (playbackTimeline) {
-      const elapsed =
-        playbackTimeline.elapsed +
-        (playbackTimeline.isPlaying
-          ? Math.max(0, performance.now() - playbackTimeline.updatedAt) / 1000
-          : 0);
-      updateNowPlayingTimeline(elapsed, playbackTimeline.duration, playbackTimeline.isPlaying);
-    }
-    window.playbackTimelineTicker = window.requestAnimationFrame(tick);
-  });
+  if (
+    window.playbackTimelineTicker ||
+    !playbackTimeline?.isPlaying ||
+    document.hidden
+  ) {
+    return;
+  }
+
+  const tick = () => {
+    window.playbackTimelineTicker = null;
+    if (!playbackTimeline?.isPlaying || document.hidden) return;
+
+    const elapsed =
+      playbackTimeline.elapsed +
+      Math.max(0, performance.now() - playbackTimeline.updatedAt) / 1000;
+    updateNowPlayingTimeline(
+      elapsed,
+      playbackTimeline.duration,
+      playbackTimeline.isPlaying,
+    );
+    window.playbackTimelineTicker = window.setTimeout(
+      tick,
+      PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS,
+    );
+  };
+
+  window.playbackTimelineTicker = window.setTimeout(
+    tick,
+    PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS,
+  );
 }
 
 async function updateStats() {
@@ -1667,6 +1700,7 @@ async function updateStats() {
         : duration !== null && elapsed !== null
           ? Math.max(0, duration - elapsed)
           : null;
+    const lines = Array.isArray(data.lyrics) ? data.lyrics : [];
     playbackTimeline = {
       elapsed: typeof elapsed === "number" ? elapsed : 0,
       duration: typeof duration === "number" ? duration : 0,
@@ -1674,7 +1708,16 @@ async function updateStats() {
       updatedAt: performance.now(),
       lyricsOffsetMs:
         typeof data.lyrics_offset_ms === "number" ? data.lyrics_offset_ms : 0,
-      lines: Array.isArray(data.lyrics) ? data.lyrics : [],
+      lines,
+      hasTimedLyrics: lines.some((line) => {
+        const rawTime = line?.time;
+        return (
+          rawTime !== null &&
+          rawTime !== undefined &&
+          rawTime !== "" &&
+          Number.isFinite(Number(rawTime))
+        );
+      }),
       title:
         data.now_playing?.title ||
         document.getElementById("nowPlayingModalTitleText")?.textContent ||

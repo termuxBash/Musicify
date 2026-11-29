@@ -104,7 +104,7 @@ def _ytmusic_thumbnail(item):
     return thumbnails[-1].get("url", "") if thumbnails else ""
 
 
-def _ytmusic_track(item, fallback_thumbnail=""):
+def _ytmusic_track(item):
     video_id = item.get("videoId")
     title = item.get("title")
     if not video_id or not title:
@@ -115,7 +115,7 @@ def _ytmusic_track(item, fallback_thumbnail=""):
     return {
         "title": title,
         "videoId": video_id,
-        "thumbnail": _ytmusic_thumbnail(item) or fallback_thumbnail,
+        "thumbnail": f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg",
         "duration": duration,
         "artists": item.get("artists") or [],
         "album": item.get("album"),
@@ -755,7 +755,7 @@ def album_detail(name):
     album_title = album.get("title") or query
     tracks = []
     for item in album.get("tracks") or []:
-        track = _ytmusic_track(item, _ytmusic_thumbnail(album))
+        track = _ytmusic_track(item)
         if track:
             tracks.append(track)
     artists = album.get("artists") or []

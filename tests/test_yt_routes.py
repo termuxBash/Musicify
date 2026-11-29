@@ -365,10 +365,21 @@ def test_search_uses_ytmusic_metadata(monkeypatch):
     assert response.json[2]["year"] == "2020"
     song = response.json[1]
     assert song["videoId"] == "abcdefghijk"
+    assert song["thumbnail"] == "https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg"
     assert song["artists"] == [{"name": "The Weeknd"}]
     assert song["album"] == {"name": "After Hours", "id": "MPREb_after_hours"}
     assert song["duration"] == "3:20"
     assert song["views"] == "1.2M views"
+
+
+def test_ytmusic_track_uses_video_id_thumbnail():
+    track = routes._ytmusic_track({
+        "videoId": "abcdefghijk",
+        "title": "Track",
+        "thumbnails": [{"url": "/ytmusic-thumbnail.jpg"}],
+    })
+
+    assert track["thumbnail"] == "https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg"
 
 
 def test_search_uses_youtube_api_when_ytmusic_fails(monkeypatch):

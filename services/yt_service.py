@@ -293,9 +293,10 @@ class YTService:
                 if not title or not (video_id or browse_id or playlist_id):
                     continue
 
-                thumbnail = _youtube_thumbnail(result) or (
+                thumbnail = (
                     f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"
-                    if video_id else ""
+                    if video_id
+                    else _youtube_thumbnail(result)
                 )
                 artists = result.get("artists") or []
                 channel = result.get("author") or result.get("artist") or ", ".join(
