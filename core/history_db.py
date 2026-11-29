@@ -90,16 +90,21 @@ def record_rick_roll_timestamp(timestamp=None):
 
 
 def sanitize_table_name(name):
-    """Sanitize any input string into a safe SQLite table identifier.
+    """Validate and normalize a safe SQLite table identifier.
 
-    Only allows alphanumeric characters and underscores.  Strips path
-    components and file extensions so callers can pass raw filenames.
+    Accepts only alphanumeric characters and underscores after stripping
+    path components and file extensions. Empty input maps to "history";
+    non-empty invalid input is rejected.
     """
     if not name:
         return "history"
+
     base = os.path.splitext(os.path.basename(str(name).strip()))[0]
-    clean = re.sub(r'[^a-zA-Z0-9_]', '_', base).strip('_')
-    return clean if clean else "history"
+    if not base:
+        return "history"
+    if not _SAFE_TABLE_RE.fullmatch(base):
+        raise ValueError(f"Invalid table name: {name!r}")
+    return base
 
 
 # Pre-compiled pattern used by _safe_table for the final hard check
