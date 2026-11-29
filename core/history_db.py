@@ -112,18 +112,21 @@ _SAFE_TABLE_RE = re.compile(r'^[A-Za-z0-9_]+$')
 
 
 def _safe_table(name, allow_create=False):
-    """Return a sanitised table name that is guaranteed injection-free.
+    """Return a validated table name that is guaranteed injection-free.
 
     This is the single choke-point used by every SQL-executing function.
-    It sanitises the raw name **and** then performs a strict allowlist
-    re-check on the result so that, even if sanitize_table_name were
-    somehow bypassed, no dangerous characters could reach the SQL string.
+    It requires an explicit identifier and performs a strict allowlist
+    check so no dangerous characters can reach SQL string interpolation.
 
-    Raises ValueError if the sanitised name fails the allowlist check
-    or if it is not an existing, server-known table.
+    Raises ValueError if the name is empty/invalid or not an existing,
+    server-known table (unless ``allow_create`` is True).
     """
-    clean = sanitize_table_name(name)
-    if not _SAFE_TABLE_RE.fullmatch(clean):
+    raw = str(name).strip() if name is not None else ""
+    if not raw:
+        raise ValueError("Table name is required")
+
+    clean = sanitize_table_name(raw)
+    if not clean or not _SAFE_TABLE_RE.fullmatch(clean):
         raise ValueError(f"Rejected unsafe table name after sanitisation: {clean!r}")
 
     if allow_create or clean == "history":
@@ -702,7 +705,8 @@ def record_played_song(song, table_name=None):
         )
         return
 
-    table = _safe_table(table_name or get_active_table())
+    resolved_table_name = table_name if table_name is not None else get_active_table()
+    table = _safe_table(resolved_table_name)
     create_table(table)
     elapsed_timestamp = max(0, int(time.time()) - TIME_OFFSET)
     metadata = {}
