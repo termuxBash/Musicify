@@ -584,10 +584,10 @@ def index():
 
 @youtube_bp.route("/library")
 def library():
-    from core.history_db import get_active_table, get_connection, init_db, create_table
+    from core.history_db import get_active_table, get_connection, init_db, create_table, _safe_table
 
     init_db()
-    table = _validate_table_name(get_active_table())
+    table = _safe_table(get_active_table())
     create_table(table)
 
     with get_connection() as conn:
