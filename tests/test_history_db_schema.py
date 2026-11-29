@@ -1,4 +1,6 @@
 import core.history_db as history_db
+from core import settings
+from services import lastfm_service
 
 
 def test_init_db_creates_canonical_schema(tmp_path, monkeypatch):
@@ -75,6 +77,69 @@ def test_history_entry_links_to_canonical_song(tmp_path, monkeypatch):
 
     assert song["youtube_id"] == "nZXRV4MezEw"
     assert song["track_name"] == "Cher - Believe"
+
+
+def test_record_played_song_uses_ytmusic_metadata_for_lastfm_lookup(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "LASTFM_KEY", "test-key")
+    history_db.init_db()
+
+    class FakeYTMusic:
+        def get_song(self, video_id):
+            assert video_id == "nZXRV4MezEw"
+            return {
+                "videoDetails": {
+                    "author": "Cher",
+                    "title": "Believe",
+                }
+            }
+
+    def get_track_info(artist, track, api_key):
+        assert (artist, track, api_key) == ("Cher", "Believe", "test-key")
+        return {
+            "track_name": "Believe",
+            "artist_name": "Cher",
+            "album_name": "Believe",
+            "duration_ms": 238000,
+            "listeners": 100,
+            "tags": ["pop"],
+        }
+
+    monkeypatch.setattr(history_db, "YTMusic", FakeYTMusic)
+    monkeypatch.setattr(lastfm_service, "get_track_info", get_track_info)
+
+    def fail_lastfm_search(*_args):
+        raise AssertionError("Should not search Last.fm using the YouTube title")
+
+    monkeypatch.setattr(
+        lastfm_service,
+        "resolve_track",
+        fail_lastfm_search,
+    )
+
+    history_db.record_played_song({
+        "title": "Cher - Believe (Official Music Video)",
+        "videoId": "nZXRV4MezEw",
+        "record_history": True,
+    })
+
+    with history_db.get_connection() as conn:
+        song = conn.execute(
+            """
+            SELECT track_name, artist_name, album_name, duration_ms, listeners, tags
+            FROM songs WHERE youtube_id = ?
+            """,
+            ("nZXRV4MezEw",),
+        ).fetchone()
+
+    assert song["track_name"] == "Believe"
+    assert song["artist_name"] == "Cher"
+    assert song["album_name"] == "Believe"
+    assert song["duration_ms"] == 238000
+    assert song["listeners"] == 100
+    assert song["tags"] == '["pop"]'
 
 
 def test_local_song_merges_with_youtube_song_and_keeps_local_path(

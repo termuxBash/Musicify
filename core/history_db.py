@@ -11,6 +11,7 @@ import unicodedata
 import zlib
 from datetime import datetime
 import logging
+from ytmusicapi import YTMusic
 from core.settings import (
     DB_FILENAME,
     PLAYLIST_DIR,
@@ -710,20 +711,50 @@ def record_played_song(song, table_name=None):
     create_table(table)
     elapsed_timestamp = max(0, int(time.time()) - TIME_OFFSET)
     metadata = {}
-    try:
-        from core import settings
-        from services.lastfm_service import get_track_info, resolve_track
+    from core import settings
+    from services.lastfm_service import get_track_info, resolve_track
 
-        if settings.LASTFM_KEY:
-            artist, track_name = resolve_track(title, settings.LASTFM_KEY)
-            if artist and track_name:
+    if settings.LASTFM_KEY:
+        artist = track_name = None
+        try:
+            youtube_song = YTMusic().get_song(video_id)
+            video_details = youtube_song.get("videoDetails", {})
+            if isinstance(video_details, dict):
+                artist = video_details.get("author")
+                track_name = video_details.get("title")
+        except Exception as error:
+            logger.warning(
+                "Could not fetch YouTube Music metadata for %s: %s",
+                video_id,
+                error,
+            )
+
+        if artist and track_name:
+            try:
                 metadata = get_track_info(
                     artist,
                     track_name,
                     settings.LASTFM_KEY,
                 ) or {}
-    except Exception as error:
-        logger.warning("Could not fetch Last.fm metadata for %s: %s", title, error)
+            except Exception as error:
+                logger.warning(
+                    "Could not fetch Last.fm metadata for %s - %s: %s",
+                    artist,
+                    track_name,
+                    error,
+                )
+
+        if not metadata:
+            try:
+                artist, track_name = resolve_track(title, settings.LASTFM_KEY)
+                if artist and track_name:
+                    metadata = get_track_info(
+                        artist,
+                        track_name,
+                        settings.LASTFM_KEY,
+                    ) or {}
+            except Exception as error:
+                logger.warning("Could not resolve Last.fm metadata for %s: %s", title, error)
 
     song_pk = upsert_song(
         video_id,
