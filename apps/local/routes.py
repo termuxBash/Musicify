@@ -16,6 +16,9 @@ def _safe_path(base_dir, relative_path):
     if os.path.isabs(relative_path):
         raise ValueError("absolute paths are not allowed")
 
+    if ".." in relative_path.replace("\\", "/").split("/"):
+        raise ValueError("path escapes its base directory")
+
     base_path = os.path.abspath(base_dir)
     candidate_path = os.path.abspath(os.path.join(base_path, relative_path))
 
