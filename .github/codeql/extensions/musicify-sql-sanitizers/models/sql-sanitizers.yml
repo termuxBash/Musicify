@@ -1,0 +1,7 @@
+extensions:
+  - addsTo:
+      pack: codeql/python-all
+      extensible: barrierModel
+    data:
+      # _safe_table only returns identifiers restricted to ASCII letters, digits, and underscores.
+      - ["core.history_db", "Member[_safe_table].ReturnValue", "sql-injection"]

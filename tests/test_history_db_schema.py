@@ -1,6 +1,13 @@
+import pytest
+
 import core.history_db as history_db
 from core import settings
 from services import lastfm_service
+
+
+def test_safe_table_rejects_sql_identifier_injection():
+    with pytest.raises(ValueError):
+        history_db._safe_table("history\"; DROP TABLE songs; --", allow_create=True)
 
 
 def test_init_db_creates_canonical_schema(tmp_path, monkeypatch):
