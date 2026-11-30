@@ -35,3 +35,11 @@ def test_safe_path_still_rejects_paths_outside_music_root(tmp_path):
 
     with pytest.raises(ValueError, match="path escapes its base directory"):
         routes._safe_path(str(music_dir), "../outside")
+
+
+def test_safe_path_rejects_parent_components_even_when_path_stays_inside_root(tmp_path):
+    music_dir = tmp_path / "Music"
+    music_dir.mkdir()
+
+    with pytest.raises(ValueError, match="path escapes its base directory"):
+        routes._safe_path(str(music_dir), "albums/../track.mp3")
