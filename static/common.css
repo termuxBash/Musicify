@@ -1667,6 +1667,69 @@ body.center-player-page .main.shift {
   font-size: 0.85rem;
 }
 
+.library-track-swipe {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  touch-action: pan-y;
+}
+
+.library-track-swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library-track-swipe-bg img {
+  width: 24px;
+  height: 24px;
+  filter: brightness(0) invert(1);
+}
+
+.library-track-swipe-bg-next {
+  justify-content: flex-start;
+  background: #29e;
+}
+
+.library-track-swipe-bg-queue {
+  justify-content: flex-end;
+  background: #1a4;
+}
+
+.library-track-swipe-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--card-bg);
+  transition: transform 0.18s ease;
+  will-change: transform;
+}
+
+.history-track-swipe-content {
+  flex-direction: row;
+  align-items: center;
+}
+
+.history-track-swipe-content .library-song-main {
+  flex: 1;
+}
+
+.library-track-swipe.swiping-next .library-track-swipe-bg-next,
+.library-track-swipe.swiping-queue .library-track-swipe-bg-queue {
+  opacity: 1;
+}
+
 .library-song-main {
   display: flex;
   align-items: center;

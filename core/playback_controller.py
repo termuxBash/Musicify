@@ -74,6 +74,13 @@ class PlaybackController:
             self.player.enqueue(song)
             return True
 
+    def enqueue_next(self, blueprint_name, song):
+        with self._lock:
+            if self._owner != blueprint_name:
+                return False
+            self.player.enqueue_next(song)
+            return True
+
     def enqueue_many(self, blueprint_name, songs):
         with self._lock:
             if self._owner != blueprint_name:

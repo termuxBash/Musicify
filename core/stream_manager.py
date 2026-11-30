@@ -95,6 +95,10 @@ class QueuePlayer:
         with self.lock:
             self.queue.append(song)
 
+    def enqueue_next(self, song):
+        with self.lock:
+            self.queue.insert(0, song)
+
     def enqueue_many(self, songs):
         with self.lock:
             self.queue.extend(songs)

@@ -1072,7 +1072,7 @@ def acquire():
 
 # ---------- QUEUE ----------
 
-def _enqueue_song(add_to_history):
+def _enqueue_song(add_to_history, play_next=False):
 
     if current_app.playback.owner is None:
         current_app.playback.acquire("youtube")
@@ -1085,7 +1085,11 @@ def _enqueue_song(add_to_history):
     song = request.get_json()
 
     try:
-        success = YTService.enqueue_youtube_result(song, record_history=add_to_history)
+        success = YTService.enqueue_youtube_result(
+            song,
+            record_history=add_to_history,
+            play_next=play_next,
+        )
     except Exception as error:
         logger.warning("YouTube video could not be resolved during queueing: %s", error)
         return jsonify({
@@ -1148,6 +1152,13 @@ def enqueue():
 def enqueue_without_history():
     return _enqueue_song(add_to_history=False)
 
+@youtube_bp.route("/enqueue_next", methods=["POST"])
+def enqueue_next():
+    return _enqueue_song(add_to_history=True, play_next=True)
+
+@youtube_bp.route("/enqueue_next_incognito", methods=["POST"])
+def enqueue_next_without_history():
+    return _enqueue_song(add_to_history=False, play_next=True)
 
 @youtube_bp.route("/enqueue_playlist", methods=["POST"])
 def enqueue_playlist():

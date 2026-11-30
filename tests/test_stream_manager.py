@@ -1,6 +1,7 @@
 from flask import Flask
 
 from apps.local import routes as local_routes
+from core.playback_controller import PlaybackController
 from core.stream_manager import QueuePlayer
 
 
@@ -14,6 +15,17 @@ class FakeFFmpeg:
 
     def cleanup_cache(self, keep_paths=()):
         self.cleanup_calls.append(list(keep_paths))
+
+
+def test_enqueue_next_inserts_at_front_only_for_the_current_owner():
+    player = QueuePlayer(FakeFFmpeg())
+    playback = PlaybackController(player)
+    playback.acquire("youtube")
+    playback.enqueue("youtube", {"title": "Already queued"})
+
+    assert playback.enqueue_next("local", {"title": "Rejected"}) is False
+    assert playback.enqueue_next("youtube", {"title": "Play next"}) is True
+    assert [song["title"] for song in player.queue] == ["Play next", "Already queued"]
 
 
 def test_local_autoplay_generates_thumbnail_inside_request_context(monkeypatch):

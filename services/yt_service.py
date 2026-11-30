@@ -142,7 +142,7 @@ class YTService:
                 })
         return results
 
-    def enqueue_youtube_result(result, record_history=False):
+    def enqueue_youtube_result(result, record_history=False, play_next=False):
         """
         Enqueue a YouTube search result into the playback queue.
         Expected keys:
@@ -176,18 +176,18 @@ class YTService:
         if not stream_info.get("url"):
             return False
 
-        return current_app.playback.enqueue(
-            "youtube",
-            {
-                "title": result["title"],
-                "thumbnail": result["thumbnail"],
-                "url": stream_info["url"],
-                "source_url": video_url,
-                "videoId": result["videoId"],
-                "record_history": record_history,
-                "stream_headers": stream_info.get("http_headers", {})
-            }
-        )
+        song = {
+            "title": result["title"],
+            "thumbnail": result["thumbnail"],
+            "url": stream_info["url"],
+            "source_url": video_url,
+            "videoId": result["videoId"],
+            "record_history": record_history,
+            "stream_headers": stream_info.get("http_headers", {})
+        }
+        if play_next:
+            return current_app.playback.enqueue_next("youtube", song)
+        return current_app.playback.enqueue("youtube", song)
 
     def enqueue_youtube_playlist(playlist_id, record_history=False):
         """Resolve a YouTube playlist with yt-dlp and enqueue its videos."""

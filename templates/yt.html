@@ -177,8 +177,7 @@
                 const response = await fetch(searchUrl);
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "Deezer artist details unavailable");
-                if (data.picture_medium) {
-                    image.referrerPolicy = "no-referrer";
+                if (data.picture_medium) {                    image.referrerPolicy = "no-referrer";
                     image.src = data.picture_medium;
                     image.hidden = false;
                 }
