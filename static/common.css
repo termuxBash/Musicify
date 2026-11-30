@@ -222,6 +222,7 @@ nav {
   inset: 0;
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 0 16px;
   opacity: 0;
   pointer-events: none;
@@ -233,6 +234,13 @@ nav {
   width: 24px;
   height: 24px;
   filter: brightness(0) invert(1);
+}
+
+.queue-swipe-bg span {
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .queue-swipe-bg-play-next {
@@ -1679,6 +1687,7 @@ body.center-player-page .main.shift {
   inset: 0;
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 0 16px;
   opacity: 0;
   pointer-events: none;
@@ -1688,6 +1697,13 @@ body.center-player-page .main.shift {
   width: 24px;
   height: 24px;
   filter: brightness(0) invert(1);
+}
+
+.library-track-swipe-bg span {
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .library-track-swipe-bg-next {

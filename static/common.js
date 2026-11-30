@@ -2143,14 +2143,18 @@ async function updateStats() {
             const playNextIcon = document.createElement("img");
             playNextIcon.src = "/static/forward-fast-solid-full.svg";
             playNextIcon.alt = "";
-            playNextBackground.append(playNextIcon);
+            const playNextLabel = document.createElement("span");
+            playNextLabel.textContent = "Play next";
+            playNextBackground.append(playNextIcon, playNextLabel);
 
             const deleteBackground = document.createElement("div");
             deleteBackground.className = "queue-swipe-bg queue-swipe-bg-delete";
             const deleteIcon = document.createElement("img");
             deleteIcon.src = "/static/delete.svg";
             deleteIcon.alt = "";
-            deleteBackground.append(deleteIcon);
+            const deleteLabel = document.createElement("span");
+            deleteLabel.textContent = "Remove";
+            deleteBackground.append(deleteIcon, deleteLabel);
 
             const item = document.createElement("div");
             item.className = "queue-item";
