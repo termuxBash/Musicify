@@ -1174,6 +1174,7 @@ nav {
 
 .tv-action-buttons {
   display: flex;
+  flex-direction: row;
   gap: 8px;
 }
 
@@ -2728,7 +2729,8 @@ body:has(#sidePanel.open) .player-bar {
 .nav-settings {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: flex-start;
   gap: 15px;

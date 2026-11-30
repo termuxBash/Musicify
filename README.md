@@ -48,6 +48,13 @@ Enable wireless debugging or network ADB on the Android TV, set `TV_ADB_IP` in `
 python3 app.py
 ```
 
+## Interface requirements
+
+- On mobile screens (up to 768px wide), swiping right from within the leftmost quarter of the main content opens the side panel. Vertical scrolling remains available, and gestures starting on buttons, links, selects, textareas, or labels are left to those controls.
+- The side panel can be dismissed on mobile with a leftward swipe in a non-interactive area.
+- The autoplay switch is vertically centered in the top navigation.
+- The **Play on TV** and **Play on TV with audio** actions appear side by side in Settings.
+
 ## Environment
 
 Set these in your `.env` file to override runtime defaults:

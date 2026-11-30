@@ -315,6 +315,85 @@ function toggleMenu() {
   panel.dataset.swipeReady = "true";
 })();
 
+// --- Swipe-right from the left side of main content to open the panel ---
+(function setupMainContentSwipe() {
+  const panel = document.getElementById("sidePanel");
+  const mainContent = document.querySelector(".main-content");
+  if (!panel || !mainContent || mainContent.dataset.swipeReady) return;
+
+  let touchStart = null;
+  const OPEN_THRESHOLD = 60;
+
+  mainContent.addEventListener(
+    "touchstart",
+    (event) => {
+      if (
+        window.innerWidth > 768 ||
+        panel.classList.contains("open") ||
+        event.touches.length !== 1 ||
+        event.target.closest("button, a, select, textarea, label")
+      ) {
+        touchStart = null;
+        return;
+      }
+
+      const touch = event.touches[0];
+      if (touch.clientX > window.innerWidth / 4) {
+        touchStart = null;
+        return;
+      }
+      touchStart = { x: touch.clientX, y: touch.clientY };
+    },
+    { passive: true },
+  );
+
+  mainContent.addEventListener(
+    "touchmove",
+    (event) => {
+      if (!touchStart || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const deltaX = touch.clientX - touchStart.x;
+      const deltaY = touch.clientY - touchStart.y;
+      if (deltaX > 10 && deltaX > Math.abs(deltaY) && event.cancelable) {
+        event.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+
+  mainContent.addEventListener(
+    "touchend",
+    (event) => {
+      if (!touchStart) return;
+      const start = touchStart;
+      touchStart = null;
+
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - start.x;
+      const deltaY = touch.clientY - start.y;
+      if (
+        window.innerWidth <= 768 &&
+        !panel.classList.contains("open") &&
+        deltaX >= OPEN_THRESHOLD &&
+        deltaX > Math.abs(deltaY)
+      ) {
+        toggleMenu();
+      }
+    },
+    { passive: true },
+  );
+
+  mainContent.addEventListener(
+    "touchcancel",
+    () => {
+      touchStart = null;
+    },
+    { passive: true },
+  );
+
+  mainContent.dataset.swipeReady = "true";
+})();
+
 function toggleSettingsMenu(e) {
   if (e) e.stopPropagation();
   const overlay = document.getElementById("settingsModalOverlay");

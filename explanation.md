@@ -360,6 +360,10 @@ The shared browser URL handler detects Android TV environments from the user age
 
 The Settings **Play on TV with audio** button calls `POST /playOnTV` and opens `http://<server-lan-ip>:<APP_PORT>/local/?tv`, which enables TV playback including audio. **Play on TV** calls `POST /playOnTV?tvm` and opens the same interface with `?tvm`, which leaves audio playback stopped. The route uses the `TV_ADB_IP` setting, starts or connects ADB, verifies that the device is authorized and connected, and determines the server LAN IP. Ten seconds later, a daemon thread sends `adb -s <TV_ADB_IP> shell input keyevent KEYCODE_ENTER` so the TV can complete first-load browser interaction. ADB is a system executable and is not provided by `requirements.txt`; install Android Platform Tools and authorize the TV before using this feature.
 
+The two TV actions are displayed side by side in the Settings panel. The shared navigation's autoplay control is vertically centered within the navigation bar by positioning `.nav-settings` at 50% and translating it back by half its height.
+
+On viewports up to 768px wide, [setupMainContentSwipe](static/common.js#L319) opens the side panel when a rightward horizontal swipe starts within the leftmost quarter of `.main-content`. It ignores starts on buttons, links, selects, textareas, and labels, and only prevents the browser's default action once the movement is horizontally rightward; vertical scrolling is unaffected. The existing side-panel gesture closes the panel with a leftward swipe in a non-interactive area.
+
 ### `userconfig.json`
 
 `userconfig.json` is a user-specific settings file and is ignored by Git. It is separate from `.env`; do not put API keys in it. The settings loader validates its JSON root and known values, supplies defaults for absent/invalid lyric settings, and atomically replaces the file when updating an app-managed value. See [reading/updating settings](core/settings.py#L70) and [radio config access](core/settings.py#L190).
@@ -391,6 +395,8 @@ The setup helper currently requires YouTube and Gemini keys when creating `.env`
 The command-line helper [`setup.py`](setup.py#L164) is a separate installation/configuration path: it prompts for speaker/network and API settings, writes `.env`, initializes `userconfig.json`, and can configure Icecast and install supporting system packages. Python dependencies are listed in [requirements.txt](requirements.txt); the README also notes FFmpeg, Icecast, and Deno/yt-dlp setup.
 
 ## 11. Repository structure and UI assets
+
+Shared navigation and panel markup are in [_nav.html](templates/_nav.html) and [_side_panel.html](templates/_side_panel.html). [common.css](static/common.css) aligns the autoplay control and lays out the TV actions in a row; [common.js](static/common.js#L319) handles the mobile main-content swipe to open the panel.
 
 | Path | Responsibility |
 |---|---|
