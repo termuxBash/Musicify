@@ -15,6 +15,8 @@ The central pieces are:
 - [core/settings.py](core/settings.py#L18): loads environment configuration and persistent user settings.
 - The `apps/` route modules expose the local, YouTube, and radio interfaces; [core/stats.py](core/stats.py#L53) exposes shared status and controls.
 
+The `/stats` poll accepts the previous `statshash`, a 128-bit truncated SHA-256 digest of the stable status block and lyric lines. It always returns CPU and playback timing, while resending that combined block only when its hash changes.
+
 ## 2. Playback ownership and the controller
 
 ### The owner property

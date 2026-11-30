@@ -58,7 +58,7 @@ def test_queue_mutations_read_indexes_from_json_body():
 
 def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
     app = Flask(__name__)
-    app.player = SimpleNamespace(status=lambda: {
+    player_status = {
         "queue": [{
             "title": "Queued song",
             "thumbnail": "https://example.com/thumb.jpg",
@@ -83,7 +83,8 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
         "playback_elapsed": 12,
         "current_duration": 180,
         "playback_remaining": 168,
-    })
+    }
+    app.player = SimpleNamespace(status=lambda: player_status)
     app.playback = SimpleNamespace(owner="youtube")
     app.lyrics_service = SimpleNamespace(
         enabled=False,
@@ -94,13 +95,15 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
     app.incogni_mode = False
     app.last_known_title = None
     app.register_blueprint(stats_bp)
+    bose_status = {"volume": 30, "is_on": True, "power_state": "on"}
     monkeypatch.setattr(
         stats_module,
         "get_status",
-        lambda: jsonify({"volume": 30, "is_on": True, "power_state": "on"}),
+        lambda: jsonify(bose_status),
     )
 
-    response = app.test_client().get("/stats")
+    client = app.test_client()
+    response = client.get("/stats")
 
     assert response.status_code == 200
     assert response.json["queue"] == [{
@@ -114,6 +117,26 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
         "thumbnail": "https://example.com/current.jpg",
         "videoId": "video-456",
     }
+    stats_hash = response.json["stats_hash"]
+
+    unchanged_response = client.get("/stats", query_string={"statshash": stats_hash})
+
+    assert unchanged_response.status_code == 200
+    assert unchanged_response.json["stats_hash"] == stats_hash
+    assert unchanged_response.json["cpu"] is not None
+    assert unchanged_response.json["playback_elapsed"] == 12
+    assert "queue" not in unchanged_response.json
+    assert "now_playing" not in unchanged_response.json
+    assert "volume" not in unchanged_response.json
+
+    bose_status["volume"] = 31
+    changed_response = client.get("/stats", query_string={"statshash": stats_hash})
+
+    assert changed_response.status_code == 200
+    assert changed_response.json["stats_hash"] != stats_hash
+    assert changed_response.json["volume"] == 31
+    assert changed_response.json["queue"] == response.json["queue"]
+    assert changed_response.json["now_playing"] == response.json["now_playing"]
 
 
 def test_queue_mutations_reject_missing_or_invalid_indexes():

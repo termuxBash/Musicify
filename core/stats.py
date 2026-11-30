@@ -87,21 +87,14 @@ def _public_song_info(song, include_radio_url=False):
     return public
 
 
-def _lyrics_payload_hash(lyrics_title, lyrics_source, lyrics_local_path, lyrics_video_id, lyrics):
-    payload = {
-        "title": lyrics_title,
-        "source": lyrics_source,
-        "local_path": lyrics_local_path,
-        "video_id": lyrics_video_id,
-        "lyrics": lyrics,
-    }
+def _stats_payload_hash(payload):
     encoded = json.dumps(
         payload,
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.sha256(encoded).digest()[:16].hex()
 
 
 @stats_bp.route("/stats")
@@ -167,24 +160,9 @@ def stats():
             "lyrics_source": None,
         })
 
-    lyrics_payload_hash = _lyrics_payload_hash(
-        lyrics_title,
-        lyrics_state.get("lyrics_source"),
-        lyrics_local_path,
-        lyrics_video_id,
-        lyrics_state.get("lyrics", []),
-    )
-    if request.args.get("lyricshash") == lyrics_payload_hash:
-        lyrics_state = {
-            key: value
-            for key, value in lyrics_state.items()
-            if key != "lyrics"
-        }
-
-    return jsonify({
-        "cpu": int(round(psutil.cpu_percent())),
+    stable_state = {
         "volume": volume,
-        "owner": current_app.playback.owner,
+        "owner": playback_owner,
         "is_radio": radio_is_active,
         "radio_playback_error": getattr(current_app, "radio_playback_error", None),
         "bose_is_on": bose.get("is_on", False) if bose else False,
@@ -196,15 +174,48 @@ def stats():
         ],
         "now_playing": _public_song_info(current_song, include_radio_url=radio_is_active),
         "is_playing": is_playing,
-        "playback_elapsed": player_status.get("playback_elapsed"),
-        "current_duration": player_status.get("current_duration"),
-        "playback_remaining": player_status.get("playback_remaining"),
         "autoplay_enabled": player_status.get("autoplay_enabled", False),
         "incogni_mode": current_app.incogni_mode,
         "show_lyrics": show_lyrics,
-        "lyrics_hash": lyrics_payload_hash,
-        **lyrics_state,
+    }
+    stable_state.update({
+        key: lyrics_state[key]
+        for key in (
+            "lyrics_source",
+            "lyrics_offset_ms",
+            "lyrics_offset_online_ms",
+            "lyrics_offset_local_ms",
+            "lyrics_effort",
+        )
+        if key in lyrics_state
     })
+    stats_payload_hash = _stats_payload_hash({
+        "state": stable_state,
+        "lyrics_context": {
+            "title": lyrics_title,
+            "local_path": lyrics_local_path,
+            "video_id": lyrics_video_id,
+        },
+        "lyrics": lyrics_state.get("lyrics", []),
+    })
+
+    response_data = {
+        "cpu": int(round(psutil.cpu_percent())),
+        "playback_elapsed": player_status.get("playback_elapsed"),
+        "current_duration": player_status.get("current_duration"),
+        "playback_remaining": player_status.get("playback_remaining"),
+        "stats_hash": stats_payload_hash,
+        **{
+            key: value
+            for key, value in lyrics_state.items()
+            if key not in stable_state and key != "lyrics"
+        },
+    }
+    if request.args.get("statshash") != stats_payload_hash:
+        response_data.update(stable_state)
+        response_data["lyrics"] = lyrics_state.get("lyrics", [])
+
+    return jsonify(response_data)
 @stats_bp.route("/toggle_lyrics", methods=["POST"])
 def toggle_lyrics():
     lyrics_svc = current_app.lyrics_service

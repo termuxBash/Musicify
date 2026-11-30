@@ -21,7 +21,7 @@ from services.lyrics_service import (
 
 class LyricsServiceTests(unittest.TestCase):
     @patch("core.stats.get_status")
-    def test_stats_sends_lyrics_only_when_payload_hash_changes(self, get_status):
+    def test_stats_sends_status_and_lyrics_when_common_hash_changes(self, get_status):
         app = Flask(__name__)
         app.register_blueprint(stats_bp)
         app.player = SimpleNamespace(status=lambda: {
@@ -36,12 +36,13 @@ class LyricsServiceTests(unittest.TestCase):
             "current_duration": 30,
         })
         app.playback = SimpleNamespace(owner="youtube")
+        lyrics_lines = [{"time": 1.0, "text": "First line"}]
         app.lyrics_service = SimpleNamespace(
             enabled=True,
             song_start_time=100,
             reset=lambda *args, **kwargs: None,
             get_lyrics_state=lambda source="online": {
-                "lyrics": [{"time": 1.0, "text": "First line"}],
+                "lyrics": lyrics_lines,
                 "current_lyric_index": 0,
                 "current_lyric": "First line",
                 "lyrics_source": "LRCLIB",
@@ -65,16 +66,28 @@ class LyricsServiceTests(unittest.TestCase):
             first_response.json["lyrics"],
             [{"time": 1.0, "text": "First line"}],
         )
-        lyrics_hash = first_response.json["lyrics_hash"]
-        self.assertIsInstance(lyrics_hash, str)
-        self.assertEqual(len(lyrics_hash), 64)
+        stats_hash = first_response.json["stats_hash"]
+        self.assertIsInstance(stats_hash, str)
+        self.assertEqual(len(stats_hash), 32)
+        self.assertNotIn("lyrics_hash", first_response.json)
 
-        unchanged_response = client.get("/stats", query_string={"lyricshash": lyrics_hash})
+        unchanged_response = client.get("/stats", query_string={"statshash": stats_hash})
 
         self.assertEqual(unchanged_response.status_code, 200)
-        self.assertEqual(unchanged_response.json["lyrics_hash"], lyrics_hash)
+        self.assertEqual(unchanged_response.json["stats_hash"], stats_hash)
         self.assertNotIn("lyrics", unchanged_response.json)
         self.assertEqual(unchanged_response.json["current_lyric"], "First line")
+        self.assertNotIn("now_playing", unchanged_response.json)
+
+        lyrics_lines[:] = [{"time": 1.0, "text": "Updated Gemini line"}]
+        changed_response = client.get("/stats", query_string={"statshash": stats_hash})
+
+        self.assertNotEqual(changed_response.json["stats_hash"], stats_hash)
+        self.assertEqual(
+            changed_response.json["lyrics"],
+            [{"time": 1.0, "text": "Updated Gemini line"}],
+        )
+        self.assertEqual(changed_response.json["now_playing"]["title"], "Test song")
 
     @patch("core.stats.get_status")
     def test_stats_hides_lyrics_in_radio_mode_without_disabling_preference(self, get_status):

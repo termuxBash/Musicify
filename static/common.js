@@ -1576,7 +1576,8 @@ let playbackTimeline = null;
 const PLAYBACK_TIMELINE_UPDATE_INTERVAL_MS = 1000;
 let renderedQueueSignature = null;
 let cachedLyricsLines = [];
-let cachedLyricsHash = null;
+let cachedStatsState = {};
+let cachedStatsHash = null;
 
 function getLyricIndexAtTime(lines, elapsedSeconds) {
   let activeIndex = null;
@@ -1764,14 +1765,42 @@ window.addEventListener("resize", refreshPlayingTitleTicker);
 async function updateStats() {
   try {
     const statsUrl = new URL("/stats", window.location.origin);
-    if (cachedLyricsHash) {
-      statsUrl.searchParams.set("lyricshash", cachedLyricsHash);
+    if (cachedStatsHash) {
+      statsUrl.searchParams.set("statshash", cachedStatsHash);
     }
     const res = await fetch(statsUrl);
     if (!res.ok) {
       throw new Error(`Stats request failed with status ${res.status}`);
     }
-    const data = await res.json();
+    const responseData = await res.json();
+    const stableStatsFields = [
+      "volume",
+      "owner",
+      "is_radio",
+      "radio_playback_error",
+      "bose_is_on",
+      "bose_power_state",
+      "queue",
+      "now_playing",
+      "is_playing",
+      "autoplay_enabled",
+      "incogni_mode",
+      "show_lyrics",
+      "lyrics_source",
+      "lyrics_offset_ms",
+      "lyrics_offset_online_ms",
+      "lyrics_offset_local_ms",
+      "lyrics_effort",
+    ];
+    for (const field of stableStatsFields) {
+      if (Object.prototype.hasOwnProperty.call(responseData, field)) {
+        cachedStatsState[field] = responseData[field];
+      }
+    }
+    if (typeof responseData.stats_hash === "string") {
+      cachedStatsHash = responseData.stats_hash;
+    }
+    const data = { ...responseData, ...cachedStatsState };
 
     const elapsed = typeof data.playback_elapsed === "number" ? data.playback_elapsed : null;
     const duration = typeof data.current_duration === "number" ? data.current_duration : null;
@@ -1785,9 +1814,6 @@ async function updateStats() {
     if (Array.isArray(data.lyrics)) {
       cachedLyricsLines = data.lyrics;
       lines = cachedLyricsLines;
-    }
-    if (typeof data.lyrics_hash === "string") {
-      cachedLyricsHash = data.lyrics_hash;
     }
     playbackTimeline = {
       elapsed: typeof elapsed === "number" ? elapsed : 0,
