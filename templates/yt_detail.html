@@ -131,7 +131,7 @@
                     href="https://music.youtube.com/playlist?list={{ item.browseId|urlencode }}"
                     target="_blank" rel="noopener noreferrer"
                     {% endif %}>
-                    {% if item.thumbnail %}<img class="library-art" src="{{ item.thumbnail }}" alt="" loading="lazy">{% endif %}
+                    {% if item.thumbnail %}<img class="library-art" src="{{ item.thumbnail }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
                     <span class="library-catalog-title">{{ item.title }}</span>
                     {% if item.year %}<span class="library-subtitle">{{ item.year }}</span>{% endif %}
                 </a>

@@ -178,6 +178,7 @@
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "Deezer artist details unavailable");
                 if (data.picture_medium) {
+                    image.referrerPolicy = "no-referrer";
                     image.src = data.picture_medium;
                     image.hidden = false;
                 }
@@ -423,7 +424,7 @@
                 <a class="search-circle-card" href="${escapeHtml(href)}" title="${escapeHtml(title)}">
                     <span class="search-circle-art">
                         ${result.thumbnail
-                            ? `<img src="${escapeHtml(result.thumbnail)}" alt="" loading="lazy">`
+                            ? `<img src="${escapeHtml(result.thumbnail)}" alt="" loading="lazy"${kind === "artist" ? ' referrerpolicy="no-referrer"' : ""}>`
                             : `<span class="search-circle-placeholder">${escapeHtml(title.slice(0, 1))}</span>`}
                         ${isTopResult ? '<span class="search-circle-top-result">Top result</span>' : ""}
                     </span>
