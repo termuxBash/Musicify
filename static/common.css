@@ -2033,6 +2033,10 @@ body.center-player-page .main.shift {
   z-index: 5000;
 }
 
+#aiPromptModal {
+  z-index: 5000;
+}
+
 .playlist-modal-card {
   width: min(92vw, 360px);
   background: #111;

@@ -723,12 +723,66 @@ class LyricsServiceTests(unittest.TestCase):
             FakeResponse({"status": "error", "lyrics": ""}),
         ]
         service = LyricsService()
-
-        service._load_lyrics("Rick Astley - Never Gonna Give You Up", 0)
+        with patch("services.lyrics_service.YTMusic") as ytmusic_cls:
+            ytmusic_cls.return_value.search.return_value = []
+            service._load_lyrics("Rick Astley - Never Gonna Give You Up", 0)
 
         self.assertEqual(service.current_lyrics, [])
         self.assertIsNone(service.lyrics_source)
         resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+
+    @patch(
+        "services.lyrics_service.LyricsService._resolve_artist_and_track",
+        return_value=("Artist", "Track"),
+    )
+    @patch("services.lyrics_service.requests.get")
+    @patch("services.lyrics_service.YTMusic")
+    @patch("services.lyrics_service.romanize_lyrics")
+    def test_ytmusic_fallback_feeds_gemini_when_lrclib_has_no_lyrics(
+        self, romanize, ytmusic_cls, get, resolve_track
+    ):
+        class FakeResponse:
+            def __init__(self, data):
+                self.data = data
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return self.data
+
+        get.side_effect = [
+            FakeResponse([]),
+            FakeResponse({"status": "error", "lyrics": ""}),
+        ]
+        ytmusic = ytmusic_cls.return_value
+        ytmusic.search.return_value = [{"videoId": "yt-video-id"}]
+        ytmusic.get_watch_playlist.return_value = {"lyrics": "lyrics-browse-id"}
+        ytmusic.get_lyrics.return_value = {"lyrics": "日本語の歌詞\n二行目"}
+        romanize.return_value = "Nihongo no kashi | Japanese lyrics\nNigyome | Second line"
+        service = LyricsService(lyrics_effort="GEMINI")
+
+        with patch("services.lyrics_service.get_lyrics_cache", return_value=None):
+            service._load_lyrics("Artist - Track", 0)
+
+        ytmusic.search.assert_called_once_with(
+            "Artist - Track", filter="songs", limit=5
+        )
+        ytmusic.get_watch_playlist.assert_called_once_with(
+            videoId="yt-video-id", limit=1
+        )
+        ytmusic.get_lyrics.assert_called_once_with("lyrics-browse-id")
+        romanize.assert_called_once_with(
+            "日本語の歌詞\n二行目", record_usage=True
+        )
+        self.assertEqual(
+            service.current_lyrics,
+            [
+                (None, "Nihongo no kashi | Japanese lyrics"),
+                (None, "Nigyome | Second line"),
+            ],
+        )
+        self.assertEqual(service.lyrics_source, "Gemini")
 
 
 if __name__ == "__main__":

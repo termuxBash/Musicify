@@ -152,27 +152,30 @@ Lyrics are managed by [LyricsService](services/lyrics_service.py#L145), created 
 
 ### Lookup stages
 
-The lyrics stages, in increasing order, are `LRCLIB`, `LYRICA`, and `GEMINI`. The selected `lyrics_effort` is a maximum stage:
+The transformation effort levels are `LRCLIB`, `LYRICA`, and `GEMINI`. The selected `lyrics_effort` sets the maximum transformation stage:
 
 1. **LRCLIB:** Musicify cleans video-label text from the title, attempts artist/track resolution using Last.fm when `LASTFM_KEY` is configured, then falls back to splitting `Artist - Track` or using the remaining title as the track. It queries LRCLIB for synced and/or plain lyrics. This stage does not require an API key.
-2. **Lyrica:** When the maximum stage allows it, Musicify calls the configured Lyrica lyrics service with translation and romanization requested. Its output is aligned to LRCLIB timestamps where possible. No Lyrica API key is configured by this application.
-3. **Gemini:** At the `GEMINI` stage, Musicify only requests Gemini romanization when it has lyrics containing non-Latin script. It sends a prompt that requests transliteration—not translation—and preserves line breaks. This stage requires `GEMINI_API_KEY`.
+2. **YouTube Music fallback:** Only when LRCLIB returns no lyrics, Musicify tries the current YouTube video ID first, then searches YouTube Music by the cleaned title if needed. For a candidate video it gets the lyrics `browseId` from the watch playlist and calls `YTMusic.get_lyrics()`. These lyrics become the fallback baseline and can be used by later transformation stages. Lines from YouTube Music are untimed unless LRCLIB supplied timestamps.
+3. **Lyrica:** When the maximum stage allows it and an artist is available, Musicify calls the configured Lyrica lyrics service with translation and romanization requested. The service looks up the song by artist/title; its output is aligned to LRCLIB timestamps where possible, or kept untimed. If Lyrica returns no lyrics, the earlier LRCLIB or YouTube Music result remains available. No Lyrica API key is configured by this application.
+4. **Gemini:** At the `GEMINI` stage, Musicify requests romanization/translation when the available baseline or Lyrica result contains non-Latin script. It sends a prompt that preserves line breaks. This stage requires `GEMINI_API_KEY`.
 
 The fetch runs in a daemon thread so a slow provider does not block the status request. A generation counter prevents a late response for the previous song from replacing the current song's lyrics. The lookup pipeline is in [_load_lyrics](services/lyrics_service.py#L208); Gemini romanization is in [romanize_lyrics](services/lyrics_service.py#L91).
 
 ### Lyrics lookup flow
 
-Each later stage is optional and runs only when allowed by the selected effort; successful later results can replace the earlier display.
+The YouTube Music lookup is a lyrics-source fallback, not a transformation effort level, so it can run even when the selected effort is `LRCLIB`. Lyrica and Gemini run only when allowed by the selected effort; successful later results can replace the earlier display.
 
 ```mermaid
 flowchart LR
     A[Track title] --> B[LRCLIB lyrics]
-    B --> C[Optional Lyrica transformation]
-    C --> D[Optional Gemini romanization]
-    D --> E[Publish available lyrics]
+    B -->|No lyrics| C[YouTube Music fallback]
+    B -->|Lyrics found| D[Optional Lyrica transformation]
+    C --> D
+    D --> E[Optional Gemini transformation]
+    E --> F[Publish available lyrics]
 ```
 
-Local playback is limited to LRCLIB by the `/stats` handler. Online lookup can use the configured maximum stage.
+Local playback limits transformations to the `LRCLIB` effort through the `/stats` handler, but can still use the YouTube Music source fallback when LRCLIB has no lyrics. Online lookup can use the configured maximum transformation stage.
 
 ### Timestamps and offsets
 
@@ -406,19 +409,17 @@ The command-line helper [`setup.py`](setup.py#L164) is a separate installation/c
 
 The following table shows every standalone SVG file in `static/` with an inline preview and its filename. Click a preview or filename to open the SVG.
 
-| Filename | Preview |
-|---|---|
-| [checkmark.svg](static/checkmark.svg) | [![checkmark.svg](static/checkmark.svg)](static/checkmark.svg) |
-| [delete.svg](static/delete.svg) | [![delete.svg](static/delete.svg)](static/delete.svg) |
-| [favicon.svg](static/favicon.svg) | [![favicon.svg](static/favicon.svg)](static/favicon.svg) |
-| [folder.svg](static/folder.svg) | [![folder.svg](static/folder.svg)](static/folder.svg) |
+| Filename                                                          | Preview                                                                                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [checkmark.svg](static/checkmark.svg)                             | [![checkmark.svg](static/checkmark.svg)](static/checkmark.svg)                                           |
+| [delete.svg](static/delete.svg)                                   | [![delete.svg](static/delete.svg)](static/delete.svg)                                                    |
+| [folder.svg](static/folder.svg)                                   | [![folder.svg](static/folder.svg)](static/folder.svg)                                                    |
 | [forward-fast-solid-full.svg](static/forward-fast-solid-full.svg) | [![forward-fast-solid-full.svg](static/forward-fast-solid-full.svg)](static/forward-fast-solid-full.svg) |
-| [local-audio.svg](static/local-audio.svg) | [![local-audio.svg](static/local-audio.svg)](static/local-audio.svg) |
-| [power-off-solid-full.svg](static/power-off-solid-full.svg) | [![power-off-solid-full.svg](static/power-off-solid-full.svg)](static/power-off-solid-full.svg) |
-| [radio.svg](static/radio.svg) | [![radio.svg](static/radio.svg)](static/radio.svg) |
-| [repeat-solid-full.svg](static/repeat-solid-full.svg) | [![repeat-solid-full.svg](static/repeat-solid-full.svg)](static/repeat-solid-full.svg) |
-| [speaker.svg](static/speaker.svg) | [![speaker.svg](static/speaker.svg)](static/speaker.svg) |
-| [spinner.svg](static/spinner.svg) | [![spinner.svg](static/spinner.svg)](static/spinner.svg) |
+| [power-off-solid-full.svg](static/power-off-solid-full.svg)       | [![power-off-solid-full.svg](static/power-off-solid-full.svg)](static/power-off-solid-full.svg)          |
+| [radio.svg](static/radio.svg)                                     | [![radio.svg](static/radio.svg)](static/radio.svg)                                                       |
+| [repeat-solid-full.svg](static/repeat-solid-full.svg)             | [![repeat-solid-full.svg](static/repeat-solid-full.svg)](static/repeat-solid-full.svg)                   |
+| [speaker.svg](static/speaker.svg)                                 | [![speaker.svg](static/speaker.svg)](static/speaker.svg)                                                 |
+| [spinner.svg](static/spinner.svg)                                 | [![spinner.svg](static/spinner.svg)](static/spinner.svg)                                                 |
 
 These are used for the favicon, page/fallback artwork, local file/folder types, radio artwork, delete/status controls, skip, power, and reconnect controls; examples are in [_player_bar.html](templates/_player_bar.html) and [_side_panel.html](templates/_side_panel.html).
 

@@ -9,6 +9,8 @@ import unicodedata
 from pathlib import Path
 
 import requests
+from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicError
 
 from google import genai  # type: ignore
 from google.genai import types as genai_types  # type: ignore
@@ -83,6 +85,66 @@ def align_lyrics(transformed_lyrics, synced_lyrics, plain_lyrics=""):
             source_index = max(0, min(source_index, len(source_lines) - 1))
         aligned.append((source_lines[source_index][0], text))
     return aligned
+
+
+def _ytmusic_lyrics_for_video(client, video_id):
+    try:
+        watch_playlist = client.get_watch_playlist(videoId=video_id, limit=1)
+        browse_id = watch_playlist.get("lyrics") if isinstance(watch_playlist, dict) else None
+        if not isinstance(browse_id, str) or not browse_id:
+            return None
+
+        result = client.get_lyrics(browse_id)
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("YouTube Music lyrics lookup failed for %s: %s", video_id, error)
+        return None
+
+    lyrics = result.get("lyrics") if isinstance(result, dict) else None
+    if isinstance(lyrics, str):
+        return lyrics.strip() or None
+    if isinstance(lyrics, list):
+        lines = [
+            line.get("text") if isinstance(line, dict) else getattr(line, "text", None)
+            for line in lyrics
+        ]
+        text = "\n".join(line.strip() for line in lines if isinstance(line, str) and line.strip())
+        return text or None
+    return None
+
+
+def _fetch_ytmusic_lyrics(query, video_id=None):
+    try:
+        client = YTMusic()
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("Could not initialize YouTube Music lyrics lookup: %s", error)
+        return None
+
+    tried_video_ids = set()
+    if isinstance(video_id, str) and video_id:
+        tried_video_ids.add(video_id)
+        lyrics = _ytmusic_lyrics_for_video(client, video_id)
+        if lyrics:
+            return lyrics
+
+    try:
+        results = client.search(query, filter="songs", limit=5) if query else []
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("YouTube Music search failed for %s: %s", query, error)
+        return None
+
+    for result in results or []:
+        if not isinstance(result, dict):
+            continue
+        candidate_id = result.get("videoId")
+        if not isinstance(candidate_id, str) or not candidate_id or candidate_id in tried_video_ids:
+            continue
+        tried_video_ids.add(candidate_id)
+        lyrics = _ytmusic_lyrics_for_video(client, candidate_id)
+        if lyrics:
+            logger.info("Found fallback lyrics on YouTube Music for %s.", query)
+            return lyrics
+
+    return None
 
 
 def is_non_english_script(lyrics):
@@ -345,6 +407,15 @@ class LyricsService:
             best_lines = lrclib_lines
             best_source = "LRCLIB"
 
+        ytmusic_lyrics = None
+        if not lrclib_lyrics:
+            ytmusic_lyrics = _fetch_ytmusic_lyrics(query, video_id)
+            if ytmusic_lyrics:
+                ytmusic_lines = align_lyrics("", "", ytmusic_lyrics)
+                self._publish_lyrics(generation, ytmusic_lines, "YTMusic")
+                best_lines = ytmusic_lines
+                best_source = "YTMusic"
+
         transformed_lyrics = ""
         if max_step >= 1 and artist:
             try:
@@ -368,7 +439,8 @@ class LyricsService:
             except (requests.RequestException, ValueError) as error:
                 logger.warning("Romanized/translated lyrics lookup failed for %s: %s", query, error)
 
-        lyrica_lines = align_lyrics(transformed_lyrics, synced_lyrics, plain_lyrics)
+        fallback_lyrics = plain_lyrics or ytmusic_lyrics or ""
+        lyrica_lines = align_lyrics(transformed_lyrics, synced_lyrics, fallback_lyrics)
         if transformed_lyrics.strip():
             self._publish_lyrics(generation, lyrica_lines, "Lyrica")
             if lyrica_lines:
@@ -377,9 +449,10 @@ class LyricsService:
 
         gemini_lyrics = None
         if max_step >= 2:
+            source_lyrics = lrclib_lyrics or ytmusic_lyrics or ""
             gemini_source = (
-                lrclib_lyrics
-                if is_non_english_script(lrclib_lyrics)
+                source_lyrics
+                if is_non_english_script(source_lyrics)
                 else transformed_lyrics
                 if is_non_english_script(transformed_lyrics)
                 else ""
