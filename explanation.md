@@ -166,13 +166,41 @@ The fetch runs in a daemon thread so a slow provider does not block the status r
 The YouTube Music lookup is a lyrics-source fallback, not a transformation effort level, so it can run even when the selected effort is `LRCLIB`. Lyrica and Gemini run only when allowed by the selected effort; successful later results can replace the earlier display.
 
 ```mermaid
-flowchart LR
-    A[Track title] --> B[LRCLIB lyrics]
-    B -->|No lyrics| C[YouTube Music fallback]
-    B -->|Lyrics found| D[Optional Lyrica transformation]
-    C --> D
-    D --> E[Optional Gemini transformation]
-    E --> F[Publish available lyrics]
+flowchart TD
+    A[New owner/title context] --> B{Lyrics enabled?}
+    B -- No --> Z[Do not start lookup]
+    B -- Yes --> C[Reset timeline and increment generation]
+    C --> D{Cached lyrics?}
+    D -- Yes --> E[Publish cache and return]
+    D -- No --> F[Clean title and resolve artist/track]
+    F --> G[LRCLIB lookup]
+    G --> H{LRCLIB has lyrics?}
+    H -- Yes --> I[Publish and set LRCLIB baseline]
+    H -- No --> J[YouTube Music fallback]
+    J --> K{Fallback found?}
+    K -- Yes --> L[Publish and set YTMusic baseline]
+    K -- No --> M[Keep baseline empty]
+    I --> N{Effort allows Lyrica and artist exists?}
+    L --> N
+    M --> N
+    N -- Yes --> O[Request Lyrica translation and romanization]
+    O --> P{Lyrica returned lyrics?}
+    P -- Yes --> Q[Align to LRCLIB timestamps or remain untimed]
+    Q --> R[Publish and set Lyrica baseline]
+    P -- No --> S[Retain LRCLIB or YTMusic display]
+    N -- No --> S
+    R --> T{Effort allows Gemini?}
+    S --> T
+    T -- Yes --> U{Non-Latin baseline or Lyrica text?}
+    U -- Yes --> V[Request Gemini romanization and translation]
+    V --> W{Gemini succeeded?}
+    W -- Yes --> X[Align and publish Gemini lyrics]
+    W -- No --> Y[Retain earlier display]
+    U -- No --> Y
+    T -- No --> Y
+    X --> AA[Cache best available result]
+    Y --> AA
+    AA --> AB[Ignore late results from stale generations]
 ```
 
 Local playback limits transformations to the `LRCLIB` effort through the `/stats` handler, but can still use the YouTube Music source fallback when LRCLIB has no lyrics. Online lookup can use the configured maximum transformation stage.

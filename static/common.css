@@ -65,6 +65,19 @@ nav {
   color: var(--spotify-green);
 }
 
+.attribution-badge {
+  position: fixed;
+  top: 6px;
+  right: 8px;
+  z-index: 2147483647;
+  opacity: 0.55;
+  font: 10px monospace;
+  pointer-events: none;
+  user-select: none;
+  color: #fff;
+  text-shadow: 0 0 4px #000;
+}
+
 .system-monitor {
   position: fixed;
   top: 17px;
@@ -488,17 +501,14 @@ nav {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  width: 30px;
+  height: 32px;
   border: 1px solid #444;
   border-radius: 7px;
   background: #222;
   color: #ccc;
   cursor: pointer;
   font: inherit;
-}
-
-.radio-sidebar-favorite-delete {
-  width: 30px;
-  height: 32px;
 }
 
 .radio-sidebar-favorite-delete img {
@@ -1169,6 +1179,9 @@ nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
   padding: 10px 18px;
   border-radius: 10px;
   font-size: 0.88rem;
@@ -1196,12 +1209,6 @@ nav {
 
 .system-prompt-modal {
   z-index: 4000;
-}
-
-.settings-action-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #fff;
 }
 
 .settings-shutdown-btn {
@@ -1644,6 +1651,11 @@ body.center-player-page .main.shift {
   font-size: 0.8rem;
 }
 
+.library-listens {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .library-count {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -1729,7 +1741,6 @@ body.center-player-page .main.shift {
   border-radius: 6px;
   background: var(--card-bg);
   transition: transform 0.18s ease;
-  will-change: transform;
 }
 
 .history-track-swipe-content {
@@ -1744,6 +1755,11 @@ body.center-player-page .main.shift {
 .library-track-swipe.swiping-next .library-track-swipe-bg-next,
 .library-track-swipe.swiping-queue .library-track-swipe-bg-queue {
   opacity: 1;
+}
+
+.library-track-swipe.swiping-next .library-track-swipe-content,
+.library-track-swipe.swiping-queue .library-track-swipe-content {
+  will-change: transform;
 }
 
 .library-song-main {
@@ -1821,11 +1837,6 @@ body.center-player-page .main.shift {
   position: absolute;
   width: 18px;
   height: 18px;
-}
-
-.library-listens {
-  flex: 0 0 auto;
-  white-space: nowrap;
 }
 
 .library-empty,

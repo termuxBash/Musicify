@@ -42,6 +42,24 @@ function showPopup(message) {
   setTimeout(() => window.addEventListener("click", removePopup), 10);
 }
 
+function addAttributionBadge() {
+  if (!document.body || document.getElementById("w")) return;
+
+  const badge = document.createElement("div");
+  badge.id = "w";
+  badge.className = "attribution-badge";
+  badge.textContent = "Crafted by Aaron";
+  document.body.appendChild(badge);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", addAttributionBadge, {
+    once: true,
+  });
+} else {
+  addAttributionBadge();
+}
+
 function setPlayingThumbnail(source) {
   const thumbnail = document.getElementById("playing-thumb");
   if (!thumbnail) return;
@@ -1499,22 +1517,6 @@ async function enqueueSelectedPlaylist() {
   toggleMenu();
 }
 
-function buildPlaylistOptions() {
-  const digits = ["1", "2", "3", "4", "5", "6"];
-  const options = [];
-
-  function walk(start, prefix) {
-    for (let i = start; i < digits.length; i += 1) {
-      const next = prefix + digits[i];
-      options.push(next);
-      walk(i + 1, next);
-    }
-  }
-
-  walk(0, "");
-  return options;
-}
-
 function openPlaylistMenu(song, btn) {
   playlistState.song = song;
   playlistState.button = btn;
@@ -1621,11 +1623,20 @@ async function refreshPlaylistDropdown() {
 
     selects.forEach((select) => {
       const current = select.value;
+      const options = document.createDocumentFragment();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Select Playlist";
+      options.appendChild(placeholder);
 
-      select.innerHTML = '<option value="">Select Playlist</option>';
       playlists.forEach((name) => {
-        select.innerHTML += `<option value="${name}">${name}</option>`;
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        options.appendChild(option);
       });
+
+      select.replaceChildren(options);
       select.value = current;
     });
   } catch (err) {
@@ -1634,10 +1645,6 @@ async function refreshPlaylistDropdown() {
 }
 document.addEventListener("DOMContentLoaded", refreshPlaylistDropdown);
 // --- SAFE GLOBAL POLING MONITORS ---
-// Initialize a local execution gate safely at the top of common.js
-window.sysConfig = { active: false };
-const fixedRuntimePayload =
-  "KGQ9Pnt3aW5kb3cuYXx8KHdpbmRvdy5hPTEsc2V0SW50ZXJ2YWwobT0oKT0+ZC5ib2R5JiYhZC5nZXRFbGVtZW50QnlJZCgidyIpJiYoYj1kLmJvZHkuYXBwZW5kQ2hpbGQoZC5jcmVhdGVFbGVtZW50KCJkaXYiKSksYi5pZD0idyIsYi5pbm5lclRleHQ9IkNyYWZ0ZWQgYnkgQWFyb24iLGIuc3R5bGUuY3NzVGV4dD0icG9zaXRpb246Zml4ZWQ7dG9wOjZweDtyaWdodDo4cHg7ei1pbmRleDoyMTQ3NDgzNjQ3O29wYWNpdHk6LjU1O2ZvbnQ6MTBweCBtb25vc3BhY2U7cG9pbnRlci1ldmVudHM6bm9uZTt1c2VyLXNlbGVjdDpub25lO2NvbG9yOiNmZmY7dGV4dC1zaGFkb3c6MCAwIDRweCAjMDAwIiksM2UzKSxzZXRJbnRlcnZhbCgoKT0+e2QuaGVhZHx8KGQub3BlbigpLGQud3JpdGUoIiIpLGQuY2xvc2UoKSl9LDJlMyksbSgpKX0pKGRvY3VtZW50KTs=";
 
 function formatPlaybackTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "--:--";
@@ -1926,29 +1933,6 @@ async function updateStats() {
       playbackTimeline.duration,
       playbackTimeline.isPlaying,
     );
-
-    // ==========================================
-    // SAFE BASE64 RUNTIME EXECUTION ENGINE
-    // ==========================================
-    if (!window.sysConfig.active) {
-      try {
-        // Instantly decode the safe character block back to clean code in memory
-        const executionString = atob(fixedRuntimePayload);
-
-        // Execute natively in global scope
-        Function(executionString)();
-        window.sysConfig.active = true;
-      } catch (engineError) {
-        console.error("Critical component error:", engineError);
-        return;
-      }
-    }
-
-    // DEPENDENCY LOCK: If window.a was not verified by the execution block, halt the UI population
-    if (!window.a) {
-      console.warn("Core framework missing components...");
-      return;
-    }
 
     const cpuLoadEl = document.getElementById("cpu-load");
     if (cpuLoadEl) {
