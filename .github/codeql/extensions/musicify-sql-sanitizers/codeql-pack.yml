@@ -1,6 +1,6 @@
 name: termuxbash/musicify-sql-sanitizers
 version: 0.0.1
 extensionTargets:
-  codeql/python-all: ">=0.0.0"
+  codeql/python-all: "~7.2.12-dev"
 dataExtensions:
   - models/**/*.yml
