@@ -54,11 +54,11 @@
                 {% for song in history_songs %}
                 <li class="library-track-swipe">
                     <div class="library-track-swipe-bg library-track-swipe-bg-next" aria-hidden="true">
-                        <img src="{{ url_for('static', filename='forward-fast-solid-full.svg') }}" alt="">
+                        <img src="{{ url_for('icon_asset', icon_name='forward-fast-solid-full') }}" alt="">
                         <span>Play next</span>
                     </div>
                     <div class="library-track-swipe-bg library-track-swipe-bg-queue" aria-hidden="true">
-                        <img src="{{ url_for('static', filename='queue.svg') }}" alt="">
+                        <img src="{{ url_for('icon_asset', icon_name='queue') }}" alt="">
                         <span>Queue</span>
                     </div>
                     <div class="library-track-swipe-content history-track-swipe-content">
@@ -73,8 +73,8 @@
                                     <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
                                         <polygon points="6,3 20,12 6,21"></polygon>
                                     </svg>
-                                    <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
-                                    <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                                    <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}" alt="">
+                                    <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}" alt="">
                                 </span>
                             </button>
                             <span>{{ song.title }}</span>
@@ -111,8 +111,8 @@
                                 <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
                                     <polygon points="6,3 20,12 6,21"></polygon>
                                 </svg>
-                                <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
-                                <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                                <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}" alt="">
+                                <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}" alt="">
                             </span>
                         </button>
                         <span>{{ song.title }}</span>
@@ -164,11 +164,11 @@
                 {% for song in album_tracks %}
                 <li class="library-track-swipe">
                     <div class="library-track-swipe-bg library-track-swipe-bg-next" aria-hidden="true">
-                        <img src="{{ url_for('static', filename='forward-fast-solid-full.svg') }}" alt="">
+                        <img src="{{ url_for('icon_asset', icon_name='forward-fast-solid-full') }}" alt="">
                         <span>Play next</span>
                     </div>
                     <div class="library-track-swipe-bg library-track-swipe-bg-queue" aria-hidden="true">
-                        <img src="{{ url_for('static', filename='queue.svg') }}" alt="">
+                        <img src="{{ url_for('icon_asset', icon_name='queue') }}" alt="">
                         <span>Queue</span>
                     </div>
                     <div class="library-track-swipe-content">
@@ -184,8 +184,8 @@
                                     <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
                                         <polygon points="6,3 20,12 6,21"></polygon>
                                     </svg>
-                                    <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}" alt="">
-                                    <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}" alt="">
+                                    <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}" alt="">
+                                    <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}" alt="">
                                 </span>
                             </button>
                             <span>{{ song.title }}</span>

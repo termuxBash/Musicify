@@ -1,6 +1,6 @@
 import sys
 import signal
-from flask import Flask, redirect, request, url_for, Response
+from flask import Flask, redirect, request, url_for, Response, render_template
 from flask_compress import Compress
 
 from core.bose_routes import bose_control_bp
@@ -18,6 +18,38 @@ from apps.radio.routes import initialize_radio_playback, radio_bp
 from collections import deque
 from services.ffmpeg_service import FFmpegService
 from services.lyrics_service import LyricsService
+
+ICON_ATTRIBUTES = {
+    "checkmark": {
+        "viewBox": "0 0 24 24",
+        "fill": "none",
+        "stroke": "#2b5",
+        "stroke-width": "2.5",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+    },
+    "delete": {"viewBox": "0 -1 28 33"},
+    "favicon": {"width": "800", "height": "800", "viewBox": "0 0 800 800"},
+    "folder": {"viewBox": "0 0 48 48"},
+    "forward-fast-solid-full": {"viewBox": "0 0 20 20"},
+    "lyric-blank": {"viewBox": "0 0 32 32"},
+    "music-note": {"viewBox": "0 0 32 32", "fill": "#b9f"},
+    "power-off-solid-full": {"viewBox": "0 0 20 20"},
+    "queue": {
+        "viewBox": "0 0 24 24",
+        "fill": "none",
+        "stroke": "white",
+        "stroke-width": "2",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+    },
+    "radio": {"viewBox": "0 0 64 64", "stroke-width": "3"},
+    "repeat-solid-full": {"viewBox": "0 0 20 20", "fill": "#fff"},
+    "speaker": {"viewBox": "0 0 48 48"},
+    "spinner": {"viewBox": "0 0 24 24", "fill": "none"},
+}
+
+
 def create_app():
     setup_logging()
     app = Flask(__name__)
@@ -50,11 +82,27 @@ def create_app():
             destination = f"{destination}?{request.query_string.decode('latin-1')}"
         return redirect(destination)
 
+    def render_icon(icon_name, overrides=None):
+        attributes = ICON_ATTRIBUTES.get(icon_name)
+        if attributes is None:
+            return "", 404
+        attributes = {**attributes, **(overrides or {})}
+        return Response(
+            render_template(
+                "icons/document.svg",
+                icon_template=f"icons/{icon_name}.svg",
+                attributes=attributes,
+            ),
+            mimetype="image/svg+xml",
+        )
+
+    @app.route("/icons/<icon_name>.svg")
+    def icon_asset(icon_name):
+        return render_icon(icon_name)
+
     @app.route("/favicon.svg")
     def favicon():
-        svg = open(app.static_folder + "/music-note.svg").read()
-        svg = svg.replace("#b9f", "#6be")
-        return Response(svg, mimetype="image/svg+xml")
+        return render_icon("music-note", {"fill": "#6be"})
 
     app.register_blueprint(bose_control_bp)
     app.register_blueprint(local_bp, url_prefix='/local')

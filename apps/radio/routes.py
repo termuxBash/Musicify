@@ -47,7 +47,7 @@ _radio_browser = _LazyRadioBrowser()
 _status_lock = threading.Lock()
 _METADATA_CACHE_SECONDS = 20
 _PLAYBACK_START_GRACE_SECONDS = 8
-_RADIO_FALLBACK_THUMBNAIL = "/static/radio.svg"
+_RADIO_FALLBACK_THUMBNAIL = "/icons/radio.svg"
 _GENERIC_STREAM_NAMES = {
     "audio",
     "feed",

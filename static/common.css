@@ -2287,10 +2287,13 @@ body:has(#sidePanel.open) .player-bar {
   position: absolute;
   top: -2px;
   left: 0;
-  width: var(--playback-progress, 0%);
+  width: 100%;
   height: 2px;
   background: var(--spotify-green);
-  transition: width 0.25s linear;
+  transform-origin: left center;
+  transform: scaleX(var(--playback-progress-scale, 0));
+  transition: transform 0.25s linear;
+  will-change: transform;
 }
 
 .player-bar.has-translated-lyrics,
@@ -2589,6 +2592,89 @@ body:has(#sidePanel.open) .player-bar {
   color: #8ea;
 }
 
+.now-playing-lyrics-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.now-playing-lyrics-actions[hidden],
+.lyrics-search-modal:not(.open) {
+  display: none;
+}
+
+.now-playing-lyrics-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #444;
+  border-radius: 10px;
+  background: #222;
+  color: #fff;
+  cursor: pointer;
+}
+
+.now-playing-lyrics-button svg {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.lyrics-delete-button {
+  color: #f66;
+}
+
+.now-playing-lyrics-button:hover {
+  background: #333;
+  filter: brightness(1.12);
+}
+
+.now-playing-lyrics-button:focus-visible {
+  outline: 2px solid var(--spotify-green);
+  outline-offset: 2px;
+}
+
+.lyrics-search-modal {
+  z-index: 6000;
+}
+
+.lyrics-search-card {
+  display: grid;
+  gap: 10px;
+  width: min(92vw, 420px);
+  text-align: left;
+}
+
+.lyrics-search-card h4 {
+  margin-bottom: 4px;
+  color: var(--spotify-green);
+}
+
+.lyrics-search-card label {
+  color: #aaa;
+  font-size: 0.8rem;
+}
+
+.lyrics-search-card input {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: #1b1b1b;
+  color: #fff;
+  font: inherit;
+}
+
+.lyrics-search-card input:focus-visible {
+  outline: 2px solid var(--spotify-green);
+  outline-offset: 2px;
+}
+
 @keyframes now-playing-ticker {
   from {
     transform: translateX(0);
@@ -2735,75 +2821,30 @@ body:has(#sidePanel.open) .player-bar {
   border-radius: 20px;
   font-weight: bold;
   font-size: 0.75rem;
-  box-shadow: 0 5px 14px #b224;
   transition:
     transform 0.2s ease,
-    filter 0.2s ease,
-    box-shadow 0.2s ease;
+    filter 0.2s ease;
 }
 
 .power-btn.is-on {
   background: var(--power-on-gradient);
   color: #111;
-  box-shadow: 0 5px 16px #1a46;
 }
 
 .power-btn.is-off {
   color: var(--button-text);
   background: var(--power-off-gradient);
-  box-shadow: 0 5px 14px #b224;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .power-btn.is-on {
-    animation: power-on-glow 1.8s ease-in-out infinite;
-  }
-
-  .power-btn.is-off {
-    animation: power-off-glow 1.8s ease-in-out infinite;
-  }
 }
 
 .power-btn.is-disconnected {
   background: #456;
   color: #fff;
   cursor: not-allowed;
-  box-shadow:
-    0 0 0 1px #fff3,
-    0 4px 12px #1125;
 }
 
 .power-btn:disabled {
   opacity: 1;
   transform: none;
-}
-
-@keyframes power-off-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 5px 14px #b224,
-      0 0 0 0 #e445;
-  }
-  50% {
-    box-shadow:
-      0 5px 18px #b228,
-      0 0 0 6px #e442;
-  }
-}
-
-@keyframes power-on-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 5px 16px #1a46,
-      0 0 0 0 #be64;
-  }
-  50% {
-    box-shadow:
-      0 5px 20px #1a48,
-      0 0 0 6px #be62;
-  }
 }
 
 /* ==========================================================================

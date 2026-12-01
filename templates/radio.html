@@ -24,7 +24,7 @@
         </div>
         <div class="radio-filter-actions">
             <button type="button" class="radio-delete-presets-btn" id="openDeleteRadioPresetModal">
-                <img src="{{ url_for('static', filename='delete.svg') }}" alt="">
+                <img src="{{ url_for('icon_asset', icon_name='delete') }}" alt="">
                 Delete a preset
             </button>
             <button type="button" class="radio-clear-filter" id="clearRadioGenreFilter" disabled>Clear filters</button>
@@ -85,7 +85,7 @@
         <div class="playlist-modal-actions">
             <button class="playlist-cancel" type="button" onclick="closeRadioPresetDeleteModal()">Cancel</button>
             <button class="radio-delete-presets-btn" id="confirmDeleteRadioPreset" type="submit">
-                <img src="{{ url_for('static', filename='delete.svg') }}" alt="">
+                <img src="{{ url_for('icon_asset', icon_name='delete') }}" alt="">
                 Delete preset
             </button>
         </div>
@@ -99,7 +99,7 @@
 <script src="{{ url_for('static', filename='common.js') }}"></script>
 <script>
 const API_PREFIX = {{ api_prefix|tojson }};
-const DELETE_ICON_URL = {{ url_for('static', filename='delete.svg')|tojson }};
+const DELETE_ICON_URL = {{ url_for('icon_asset', icon_name='delete')|tojson }};
 const initialRadioStations = {{ stations|tojson }};
 const radioPresets = {{ radio_presets|tojson }};
 const radioFavorites = {{ radio_favorites|tojson }};
@@ -140,7 +140,7 @@ function createRadioFavoriteItem(station) {
 }
 
 function radioImage(station) {
-    return station.favicon || station.thumbnail || {{ url_for('static', filename='radio.svg')|tojson }};
+    return station.favicon || station.thumbnail || {{ url_for('icon_asset', icon_name='radio')|tojson }};
 }
 
 function renderRadioStations(stations) {

@@ -452,6 +452,49 @@ def save_lyrics_cache(track_name, artist_name, lyric_lines, source, song_id=None
     return True
 
 
+def delete_lyrics_cache(track_name, artist_name=None, song_id=None):
+    """Delete cached lyrics for a normalized work key and optional song."""
+    work_key = _normalize_work_key(track_name, artist_name)
+    if not work_key and song_id is None:
+        return False
+
+    with get_lyrics_connection() as conn:
+        cursor = conn.execute(
+            """
+            DELETE FROM lyrics_db.lyrics
+            WHERE (? != '' AND work_key = ?)
+               OR (? IS NOT NULL AND song_id = ?)
+            """,
+            (work_key, work_key, song_id, song_id),
+        )
+        conn.commit()
+    return cursor.rowcount > 0
+
+
+def delete_lyrics_cache_for_video(song_name, video_id):
+    """Delete cached lyrics keyed by a history song or its canonical YouTube ID."""
+    work_key = _normalize_work_key(song_name)
+    if not work_key or not video_id:
+        return False
+
+    with get_lyrics_connection() as conn:
+        song = conn.execute(
+            "SELECT id FROM songs WHERE youtube_id = ?",
+            (video_id,),
+        ).fetchone()
+        song_id = song["id"] if song else None
+        cursor = conn.execute(
+            """
+            DELETE FROM lyrics_db.lyrics
+            WHERE work_key = ?
+               OR (? IS NOT NULL AND song_id = ?)
+            """,
+            (work_key, song_id, song_id),
+        )
+        conn.commit()
+    return cursor.rowcount > 0
+
+
 def upsert_song(video_id, title, track_name=None, artist_name=None, album_name=None,
                 duration_ms=None, listeners=None, tags=None, local_path=None):
     """Insert or update a canonical song and return its stable integer ID."""

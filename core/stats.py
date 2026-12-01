@@ -9,6 +9,7 @@ import os
 import random
 import re
 import signal
+import sqlite3
 import socket
 import subprocess
 import threading
@@ -20,7 +21,12 @@ import psutil
 
 from core import settings
 from core.bose_routes import ctrl, get_status, power_off_bose
-from core.history_db import is_blacklisted_rick_roll, record_rick_roll_timestamp
+from core.history_db import (
+    delete_lyrics_cache_for_video,
+    is_blacklisted_rick_roll,
+    normalize_video_id,
+    record_rick_roll_timestamp,
+)
 from services.yt_service import YTService
 
 logger = logging.getLogger(__name__)
@@ -60,6 +66,10 @@ def _public_song_info(song, include_radio_url=False):
         "thumbnail",
         "videoId",
         "_precache_status",
+        "artists",
+        "artist",
+        "artist_name",
+        "track_name",
     )
     public = {
         field: song[field]
@@ -244,6 +254,69 @@ def toggle_lyrics():
         "status": "success",
         "show_lyrics": lyrics_svc.enabled and current_app.playback.owner != "radio"
     })
+
+
+@stats_bp.route("/lyrics/delete", methods=["POST"])
+def delete_lyrics():
+    try:
+        deleted = current_app.lyrics_service.delete_current_lyrics()
+    except (OSError, RuntimeError, sqlite3.Error):
+        logger.exception("Could not delete the current lyrics.")
+        return jsonify({"status": "error", "message": "Could not delete lyrics."}), 500
+    return jsonify({
+        "status": "success",
+        "message": "Lyrics deleted." if deleted else "Lyrics cleared.",
+    })
+
+
+@stats_bp.route("/lyrics/cache/delete", methods=["POST"])
+def delete_history_lyrics():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Song name and video ID are required."}), 400
+    song_name = data.get("song_name")
+    video_id = normalize_video_id(data.get("video_id"))
+    if not isinstance(song_name, str) or not song_name.strip() or not video_id:
+        return jsonify({"status": "error", "message": "Song name and valid video ID are required."}), 400
+
+    try:
+        deleted = delete_lyrics_cache_for_video(song_name.strip(), video_id)
+    except (OSError, RuntimeError, sqlite3.Error):
+        logger.exception("Could not delete history lyrics for %s.", video_id)
+        return jsonify({"status": "error", "message": "Could not delete cached lyrics."}), 500
+    return jsonify({
+        "status": "success",
+        "message": "Cached lyrics deleted." if deleted else "No cached lyrics found.",
+    })
+
+
+@stats_bp.route("/lyrics/search", methods=["POST"])
+def search_lyrics():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Track and artist are required."}), 400
+
+    track_name = data.get("track_name")
+    artist_name = data.get("artist_name")
+    if not isinstance(track_name, str) or not isinstance(artist_name, str):
+        return jsonify({"status": "error", "message": "Track and artist are required."}), 400
+    track_name = track_name.strip()
+    artist_name = artist_name.strip()
+    if not track_name or not artist_name or len(track_name) > 200 or len(artist_name) > 200:
+        return jsonify({
+            "status": "error",
+            "message": "Enter a track and artist (up to 200 characters each).",
+        }), 400
+
+    lyrics_service = current_app.lyrics_service
+    if not lyrics_service.enabled:
+        return jsonify({"status": "error", "message": "Enable lyrics before searching."}), 409
+    lyrics_service.search(
+        track_name,
+        artist_name,
+        incognito_mode=current_app.incogni_mode,
+    )
+    return jsonify({"status": "success", "message": "Searching for lyrics..."})
 
 
 @stats_bp.route("/lyrics_offset", methods=["POST"])
@@ -731,7 +804,7 @@ def playlist(name):
                     "playlist",
                     {
                         "title": title,
-                        "thumbnail": url_for("static", filename="music-note.svg"),
+                        "thumbnail": "/icons/music-note.svg",
                         "url": full_local_url
                     }
                 )

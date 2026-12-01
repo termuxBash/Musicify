@@ -107,6 +107,21 @@ include "_head.html" %}
     color: #fff;
   }
 
+  .btn-lyrics-delete {
+    color: #f66;
+    border-color: #922;
+  }
+
+  .btn-lyrics-delete:hover {
+    background: #722;
+  }
+
+  .btn-lyrics-delete svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+
   .active-pill {
     background: #2b53;
     color: var(--spotify-green);
@@ -532,8 +547,8 @@ include "_head.html" %}
     }
 
     .col-actions {
-      width: 112px !important;
-      min-width: 105px;
+      width: 170px !important;
+      min-width: 170px;
       text-align: right;
     }
 
@@ -624,7 +639,7 @@ include "_head.html" %}
               onclick="setSort('song_id')">
               Video ID
             </th>
-            <th class="col-actions" style="width: 135px; text-align: right">
+            <th class="col-actions" style="width: 180px; text-align: right">
               Actions
             </th>
           </tr>
@@ -651,9 +666,9 @@ include "_head.html" %}
                     xmlns="http://www.w3.org/2000/svg">
                     <polygon points="6,3 20,12 6,21" />
                   </svg>
-                  <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}"
+                  <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}"
                     alt="" />
-                  <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}"
+                  <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}"
                     alt="" />
                 </div>
               </div>
@@ -683,6 +698,13 @@ include "_head.html" %}
             </td>
             <td class="col-actions" style="text-align: right">
               <div class="row-actions" style="justify-content: flex-end">
+                <button class="hist-btn btn-icon btn-lyrics-delete" onclick="deleteLyricsFromHistory({{ r.id }})"
+                  title="Delete cached lyrics" aria-label="Delete cached lyrics for {{ r.song_name }}">
+                  <svg viewBox="0 0 32 32" aria-hidden="true">
+                    {% include "icons/lyric-blank.svg" %}
+                    <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/delete.svg" %}</g>
+                  </svg>
+                </button>
                 <button class="hist-btn hist-btn-edit btn-icon btn-edit" onclick="openEditRecordModal({{ r.id }})"
                   title="Edit record">
                   ✏️
@@ -1167,6 +1189,29 @@ include "_head.html" %}
         }
       } catch (err) {
         showPopup("Network error updating record.");
+      }
+    }
+
+    async function deleteLyricsFromHistory(id) {
+      const tr = document.getElementById("row-" + id);
+      if (!tr) return;
+      const songName = tr.querySelector(".song-name-input").value.trim();
+      const videoId = tr.querySelector(".song-id-input").value.trim();
+      if (!confirm(`Delete cached lyrics for "${songName}"?`)) return;
+
+      try {
+        const response = await fetch("/lyrics/cache/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ song_name: songName, video_id: videoId }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to delete cached lyrics.");
+        }
+        showPopup(data.message || "Cached lyrics deleted.");
+      } catch (error) {
+        showPopup(error.message || "Network error deleting cached lyrics.");
       }
     }
 

@@ -3,9 +3,9 @@
         <div class="queue-heading">
             <h3>Music Queue</h3>
             <span class="status-indicator queue-update-status" id="queueUpdateStatus" aria-live="polite">
-                <img class="status-icon status-icon-spinner" src="{{ url_for('static', filename='spinner.svg') }}"
+                <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}"
                     alt="">
-                <img class="status-icon status-icon-check" src="{{ url_for('static', filename='checkmark.svg') }}"
+                <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}"
                     alt="">
             </span>
         </div>
@@ -40,7 +40,7 @@
                 <button type="button" class="radio-sidebar-favorite-delete" data-station-url="{{ station.url }}"
                     data-station-name="{{ station.name }}" aria-label="Delete {{ station.name }} from radio favorites"
                     title="Delete favorite">
-                    <img src="{{ url_for('static', filename='delete.svg') }}" alt="">
+                    <img src="{{ url_for('icon_asset', icon_name='delete') }}" alt="">
                 </button>
             </div>
             {% else %}
@@ -78,7 +78,7 @@
             {% endif %}
         </div>
         <button type="button" class="queue-playlist-btn" onclick="reconnectStream()">Reconnect <img
-                src="/static/repeat-solid-full.svg" alt="Reconnect" width="18" height="18"
+                src="/icons/repeat-solid-full.svg" alt="Reconnect" width="18" height="18"
                 style="vertical-align: middle; margin-left: 5px;"></button>
     </div>
 </div>

@@ -17,6 +17,7 @@ from google.genai import types as genai_types  # type: ignore
 
 from core import settings
 from core.history_db import (
+    delete_lyrics_cache,
     get_lyrics_cache,
     log_gemini_usage,
     save_lyrics_cache,
@@ -226,6 +227,9 @@ class LyricsService:
         self.lyrics_source = None
         self._lock = threading.Lock()
         self._generation = 0
+        self._cache_track_name = None
+        self._cache_artist_name = None
+        self._cache_song_id = None
 
     def reset(
         self,
@@ -234,6 +238,9 @@ class LyricsService:
         local_path=None,
         video_id=None,
         incognito_mode=False,
+        search_artist=None,
+        search_track=None,
+        skip_cache=False,
     ):
         """Reset the timeline and fetch lyrics asynchronously for a new track."""
         with self._lock:
@@ -243,6 +250,9 @@ class LyricsService:
             self.song_start_time = time.time()
             self.last_sent_lyric = None
             self.lyrics_source = None
+            self._cache_track_name = None
+            self._cache_artist_name = None
+            self._cache_song_id = None
 
         if not song_title or not self.enabled:
             return
@@ -256,9 +266,35 @@ class LyricsService:
                 local_path,
                 video_id,
                 incognito_mode,
+                search_artist,
+                search_track,
+                skip_cache,
             ),
             daemon=True,
         ).start()
+
+    def search(self, track_name, artist_name, incognito_mode=False):
+        """Fetch lyrics for explicitly supplied track and artist names."""
+        self.reset(
+            f"{artist_name} - {track_name}",
+            incognito_mode=incognito_mode,
+            search_artist=artist_name,
+            search_track=track_name,
+            skip_cache=True,
+        )
+
+    def delete_current_lyrics(self):
+        """Remove this track's cached lyrics and clear the active display."""
+        with self._lock:
+            track_name = self._cache_track_name
+            artist_name = self._cache_artist_name
+            song_id = self._cache_song_id
+            self._generation += 1
+            self.current_lyrics = []
+            self.last_sent_lyric = None
+            self.lyrics_source = None
+
+        return delete_lyrics_cache(track_name, artist_name, song_id)
 
     def shift_timeline(self, seconds):
         with self._lock:
@@ -291,6 +327,9 @@ class LyricsService:
         local_path=None,
         video_id=None,
         incognito_mode=False,
+        search_artist=None,
+        search_track=None,
+        skip_cache=False,
     ):
         with self._lock:
             lyrics_effort = self.lyrics_effort
@@ -309,13 +348,20 @@ class LyricsService:
             flags=re.IGNORECASE,
         )
         query = " ".join(clean_query.split()).strip()
-        if " - " in query:
+        if search_track is not None:
+            cache_artist = search_artist
+            cache_track = search_track
+        elif " - " in query:
             cache_artist, cache_track = query.split(" - ", 1)
             cache_artist = cache_artist.strip()
             cache_track = cache_track.strip()
         else:
             cache_artist = None
             cache_track = query
+        with self._lock:
+            if generation == self._generation:
+                self._cache_track_name = cache_track
+                self._cache_artist_name = cache_artist
 
         song_row_id = None
         if not incognito_mode:
@@ -338,22 +384,29 @@ class LyricsService:
             except (OSError, sqlite3.Error) as error:
                 logger.warning("Could not register song for lyrics %s: %s", query, error)
 
-        try:
-            cached = get_lyrics_cache(
-                cache_track,
-                cache_artist,
-                song_id=song_row_id,
-            )
-        except (OSError, RuntimeError, sqlite3.Error) as error:
-            logger.warning("Lyrics cache lookup failed for %s: %s", query, error)
-            cached = None
+        cached = None
+        if not skip_cache:
+            try:
+                cached = get_lyrics_cache(
+                    cache_track,
+                    cache_artist,
+                    song_id=song_row_id,
+                )
+            except (OSError, RuntimeError, sqlite3.Error) as error:
+                logger.warning("Lyrics cache lookup failed for %s: %s", query, error)
         if cached:
             cached_lines, cached_source = cached
+            with self._lock:
+                if generation == self._generation:
+                    self._cache_song_id = song_row_id
             self._publish_lyrics(generation, cached_lines, cached_source)
             logger.info("Loaded %d cached lyric lines for %s.", len(cached_lines), query)
             return
 
-        artist, track = self._resolve_artist_and_track(query)
+        if search_track is not None:
+            artist, track = search_artist, search_track
+        else:
+            artist, track = self._resolve_artist_and_track(query)
         if not track:
             logger.warning("Could not resolve a track for lyrics: %s", query)
             return
@@ -379,6 +432,11 @@ class LyricsService:
                 logger.warning(
                     "Could not update song metadata for lyrics %s: %s", query, error
                 )
+        with self._lock:
+            if generation == self._generation:
+                self._cache_track_name = cache_track
+                self._cache_artist_name = cache_artist
+                self._cache_song_id = song_row_id
 
         best_lines = []
         best_source = None

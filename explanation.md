@@ -435,25 +435,26 @@ Shared navigation and panel markup are in [_nav.html](templates/_nav.html) and [
 | [core/](core) | Playback ownership and queue management, Bose routes/worker, SQLite history, settings, logging, statistics, and display helpers. |
 | [services/](services) | YouTube extraction, FFmpeg publishing, Last.fm, and lyrics services. |
 | [templates/](templates) | Jinja pages and shared fragments: navigation/head, player bar, side panel, playlist modal, and source-specific pages. |
-| [static/](static) | Shared CSS/JavaScript and SVG icons. |
+| [static/](static) | Shared CSS and JavaScript. |
+| [templates/icons/](templates/icons) | Composable SVG icon fragments. |
 | [tests/](tests) | Tests for routes, queue/streaming, lyrics, logging, and radio/Bose behavior. |
 | [setup.py](setup.py), [migrate.py](migrate.py), [requirements.txt](requirements.txt) | Installation/configuration, legacy data migration, and Python dependencies. |
 
 ### SVG icons and emoji/text symbols
 
-The following table shows every standalone SVG file in `static/` with an inline preview and its filename. Click a preview or filename to open the SVG.
+SVG artwork is stored as composable fragments in `templates/icons/`. Templates can
+combine fragments inside a shared `<svg>` element; the `/icons/<name>.svg` route
+wraps each fragment for image and favicon consumers.
 
-| Filename                                                          | Preview                                                                                                  |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| [checkmark.svg](static/checkmark.svg)                             | [![checkmark.svg](static/checkmark.svg)](static/checkmark.svg)                                           |
-| [delete.svg](static/delete.svg)                                   | [![delete.svg](static/delete.svg)](static/delete.svg)                                                    |
-| [folder.svg](static/folder.svg)                                   | [![folder.svg](static/folder.svg)](static/folder.svg)                                                    |
-| [forward-fast-solid-full.svg](static/forward-fast-solid-full.svg) | [![forward-fast-solid-full.svg](static/forward-fast-solid-full.svg)](static/forward-fast-solid-full.svg) |
-| [power-off-solid-full.svg](static/power-off-solid-full.svg)       | [![power-off-solid-full.svg](static/power-off-solid-full.svg)](static/power-off-solid-full.svg)          |
-| [radio.svg](static/radio.svg)                                     | [![radio.svg](static/radio.svg)](static/radio.svg)                                                       |
-| [repeat-solid-full.svg](static/repeat-solid-full.svg)             | [![repeat-solid-full.svg](static/repeat-solid-full.svg)](static/repeat-solid-full.svg)                   |
-| [speaker.svg](static/speaker.svg)                                 | [![speaker.svg](static/speaker.svg)](static/speaker.svg)                                                 |
-| [spinner.svg](static/spinner.svg)                                 | [![spinner.svg](static/spinner.svg)](static/spinner.svg)                                                 |
+| Fragment | Fragment |
+| --- | --- |
+| [checkmark.svg](templates/icons/checkmark.svg) | [delete.svg](templates/icons/delete.svg) |
+| [favicon.svg](templates/icons/favicon.svg) | [folder.svg](templates/icons/folder.svg) |
+| [forward-fast-solid-full.svg](templates/icons/forward-fast-solid-full.svg) | [lyric-blank.svg](templates/icons/lyric-blank.svg) |
+| [music-note.svg](templates/icons/music-note.svg) | [power-off-solid-full.svg](templates/icons/power-off-solid-full.svg) |
+| [queue.svg](templates/icons/queue.svg) | [radio.svg](templates/icons/radio.svg) |
+| [repeat-solid-full.svg](templates/icons/repeat-solid-full.svg) | [speaker.svg](templates/icons/speaker.svg) |
+| [spinner.svg](templates/icons/spinner.svg) | |
 
 These are used for the favicon, page/fallback artwork, local file/folder types, radio artwork, delete/status controls, skip, power, and reconnect controls; examples are in [_player_bar.html](templates/_player_bar.html) and [_side_panel.html](templates/_side_panel.html).
 

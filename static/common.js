@@ -84,14 +84,14 @@ function setExpandedThumbnail(source) {
     "vector-thumbnail",
     /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source),
   );
-  thumbnail.classList.toggle("no-thumbnail", source === "/static/speaker.svg");
+  thumbnail.classList.toggle("no-thumbnail", source === "/icons/speaker.svg");
 }
 
 function queueButtonSvg() {
   return `
         <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white"><polygon points="6,3 20,12 6,21"/></svg>
-        <img class="status-icon status-icon-spinner" src="/static/spinner.svg" alt="">
-        <img class="status-icon status-icon-check" src="/static/checkmark.svg" alt="">
+        <img class="status-icon status-icon-spinner" src="/icons/spinner.svg" alt="">
+        <img class="status-icon status-icon-check" src="/icons/checkmark.svg" alt="">
     `;
 }
 
@@ -493,6 +493,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeSystemPromptEditor();
     closeSettingsMenu();
+    toggleLyricsSearch(false);
   }
 });
 
@@ -779,6 +780,93 @@ function openNowPlaying() {
   document.body.classList.add("now-playing-modal-open");
   startSystemMonitorClock();
   setupNowPlayingSwipe();
+}
+
+function updateLyricsActionState(lyrics, nowPlaying, showLyrics) {
+  const actions = document.getElementById("nowPlayingLyricsActions");
+  const searchForm = document.getElementById("nowPlayingLyricsSearch");
+  const hasLyrics = showLyrics && Array.isArray(lyrics) && lyrics.length > 0;
+  if (actions) actions.hidden = !hasLyrics;
+  if (!hasLyrics && searchForm) toggleLyricsSearch(false);
+  if (!hasLyrics || !nowPlaying) return;
+
+  const title = nowPlaying.title || "";
+  const artists = Array.isArray(nowPlaying.artists)
+    ? nowPlaying.artists
+        .map((artist) =>
+          typeof artist === "string" ? artist : artist?.name || "",
+        )
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  let artistName =
+    nowPlaying.artist_name || nowPlaying.artist || artists || "";
+  let trackName = nowPlaying.track_name || "";
+  if (!trackName && artistName && title.startsWith(`${artistName} - `)) {
+    trackName = title.slice(artistName.length + 3);
+  }
+  if (!trackName && !artistName && title.includes(" - ")) {
+    [artistName, trackName] = title.split(" - ", 2);
+  }
+  if (!trackName) trackName = nowPlaying.song || title;
+
+  const trackKey = nowPlaying.videoId || title;
+  if (searchForm && searchForm.dataset.trackKey !== trackKey) {
+    searchForm.dataset.trackKey = trackKey;
+    const trackInput = document.getElementById("lyricsSearchTrack");
+    const artistInput = document.getElementById("lyricsSearchArtist");
+    if (trackInput) trackInput.value = trackName;
+    if (artistInput) artistInput.value = artistName;
+    toggleLyricsSearch(false);
+  }
+}
+
+function toggleLyricsSearch(show = true) {
+  const form = document.getElementById("nowPlayingLyricsSearch");
+  const modal = document.getElementById("nowPlayingLyricsSearchModal");
+  if (!form || !modal) return;
+  modal.classList.toggle("open", show);
+  if (show) document.getElementById("lyricsSearchTrack")?.focus();
+}
+
+async function deleteCurrentLyrics() {
+  if (!confirm("Delete the cached lyrics for this song?")) return;
+  try {
+    const response = await fetch("/lyrics/delete", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "Could not delete lyrics.");
+    showPopup(data.message || "Lyrics deleted.");
+    await updateStats();
+  } catch (error) {
+    console.error("Could not delete lyrics:", error);
+    showPopup(error.message || "Could not delete lyrics.");
+  }
+}
+
+async function searchLyrics(event) {
+  event.preventDefault();
+  const trackName = document.getElementById("lyricsSearchTrack")?.value.trim();
+  const artistName = document.getElementById("lyricsSearchArtist")?.value.trim();
+  if (!trackName || !artistName) {
+    showPopup("Enter both a song name and artist.");
+    return;
+  }
+
+  try {
+    const response = await fetch("/lyrics/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ track_name: trackName, artist_name: artistName }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "Could not search lyrics.");
+    toggleLyricsSearch(false);
+    showPopup(data.message || "Searching for lyrics...");
+    await updateStats();
+  } catch (error) {
+    console.error("Could not search lyrics:", error);
+    showPopup(error.message || "Could not search lyrics.");
+  }
 }
 
 function closeNowPlaying() {
@@ -1708,7 +1796,7 @@ function updateNowPlayingTimeline(elapsed, duration, isPlaying) {
     if (modalProgress) modalProgress.setAttribute("aria-valuenow", "0");
     if (modalProgressFill) modalProgressFill.style.width = "0%";
     if (modalEta) modalEta.textContent = "--:-- / --:-- / --:--";
-    if (playerBar) playerBar.style.setProperty("--playback-progress", "0%");
+    if (playerBar) playerBar.style.setProperty("--playback-progress-scale", "0s");
     if (playbackEta) playbackEta.textContent = "--:-- / --:-- / --:--";
     return;
   }
@@ -1719,8 +1807,10 @@ function updateNowPlayingTimeline(elapsed, duration, isPlaying) {
 
   if (modalProgress) modalProgress.setAttribute("aria-valuenow", String(Math.round(progress)));
   if (modalProgressFill) modalProgressFill.style.width = `${progress}%`;
-  if (playerBar) playerBar.style.setProperty("--playback-progress", `${progress}%`);
-
+  if (playerBar) {
+    const scale = progress / 100;
+    playerBar.style.setProperty("--playback-progress-scale", scale.toFixed(4));
+  }
   const formattedEta =
     `${formatPlaybackTime(safeElapsed)} / ` +
     `${formatPlaybackTime(remaining)} / ` +
@@ -1927,6 +2017,7 @@ async function updateStats() {
           ? data.now_playing?.url || ""
           : "",
     };
+    updateLyricsActionState(lines, data.now_playing, data.show_lyrics);
     startPlaybackTimelineTicker();
     updateNowPlayingTimeline(
       playbackTimeline.elapsed,
@@ -1960,7 +2051,7 @@ async function updateStats() {
         powerButton.classList.toggle("is-on", powerState === "on");
         powerButton.classList.toggle("is-off", powerState === "off");
         powerButton.classList.toggle("is-disconnected", isDisconnected);
-        const powerIcon = `<img src="/static/power-off-solid-full.svg" alt="Power" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" />`;
+        const powerIcon = `<img src="/icons/power-off-solid-full.svg" alt="Power" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" />`;
         powerButton.innerHTML = isDisconnected ? "🚫️" : `POWER ${powerIcon}`;
         powerButton.disabled = isDisconnected;
         powerButton.setAttribute(
@@ -2002,13 +2093,13 @@ async function updateStats() {
     );
     const modalStatusEl = document.getElementById("nowPlayingModalStatus");
     const modalLyricsEl = document.getElementById("nowPlayingModalLyrics");
-    const defaultSpeakerThumb = "/static/speaker.svg";
+    const defaultSpeakerThumb = "/icons/speaker.svg";
 
     if (data.now_playing) {
       const title = data.now_playing.title || "Unknown track";
-      const thumbnail = data.now_playing.thumbnail || "/static/music-note.svg";
+      const thumbnail = data.now_playing.thumbnail || "/icons/music-note.svg";
       const modalThumbnail =
-        data.now_playing.thumbnail || "/static/music-note.svg";
+        data.now_playing.thumbnail || "/icons/music-note.svg";
       const playbackStatus =
         data.is_radio || data.owner === "radio"
           ? data.radio_playback_error
@@ -2083,7 +2174,7 @@ async function updateStats() {
       }
 
       if (modalThumbEl) {
-        setExpandedThumbnail("/static/speaker.svg");
+        setExpandedThumbnail("/icons/speaker.svg");
       }
       if (modalTitleEl && modalTitleEl.textContent !== "Ready to stream") {
         modalTitleEl.textContent = "Ready to stream";
@@ -2125,7 +2216,7 @@ async function updateStats() {
             playNextBackground.className =
               "queue-swipe-bg queue-swipe-bg-play-next";
             const playNextIcon = document.createElement("img");
-            playNextIcon.src = "/static/forward-fast-solid-full.svg";
+            playNextIcon.src = "/icons/forward-fast-solid-full.svg";
             playNextIcon.alt = "";
             const playNextLabel = document.createElement("span");
             playNextLabel.textContent = "Play next";
@@ -2134,7 +2225,7 @@ async function updateStats() {
             const deleteBackground = document.createElement("div");
             deleteBackground.className = "queue-swipe-bg queue-swipe-bg-delete";
             const deleteIcon = document.createElement("img");
-            deleteIcon.src = "/static/delete.svg";
+            deleteIcon.src = "/icons/delete.svg";
             deleteIcon.alt = "";
             const deleteLabel = document.createElement("span");
             deleteLabel.textContent = "Remove";
@@ -2163,7 +2254,7 @@ async function updateStats() {
 
             if (song._precache_status === "ready") {
               const readyIcon = document.createElement("img");
-              readyIcon.src = "/static/checkmark.svg";
+              readyIcon.src = "/icons/checkmark.svg";
               readyIcon.alt = "Ready";
               readyIcon.title = "Downloaded and ready";
               readyIcon.className = "queue-precache-status queue-precache-ready";
@@ -2176,7 +2267,7 @@ async function updateStats() {
               title.append(document.createTextNode(" "), errorIcon);
             } else if (song._precache_status === "downloading") {
               const spinner = document.createElement("img");
-              spinner.src = "/static/spinner.svg";
+              spinner.src = "/icons/spinner.svg";
               spinner.alt = "Downloading";
               spinner.title = "Downloading";
               spinner.className = "queue-precache-status queue-precache-downloading";

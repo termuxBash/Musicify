@@ -5,14 +5,14 @@
 
     <div class="player-top">
         <div class="now-playing" id="nowPlaying" role="button" tabindex="0" onclick="openNowPlaying()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openNowPlaying(); }" aria-label="Open now playing details">
-            <img id="playing-thumb" src="/static/speaker.svg" alt="Speaker">
+            <img id="playing-thumb" src="/icons/speaker.svg" alt="Speaker">
             <div class="now-playing-info">
                 <p id="playing-status">IDLE</p>
                 <h4 id="playing-title"><span class="ticker-track" id="playing-title-track"><span class="ticker-item" id="playing-title-text">Ready to stream</span></span></h4>
             </div>
         </div>
         <div class="btn-group">
-            <button class="skip-btn" onclick="skipTrack()">SKIP <img src="/static/forward-fast-solid-full.svg" alt="Skip" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" /></button>
+            <button class="skip-btn" onclick="skipTrack()">SKIP <img src="/icons/forward-fast-solid-full.svg" alt="Skip" width="18" height="18" style="vertical-align: middle; margin-left: 5px; filter: brightness(0) invert(1);" /></button>
             <button class="power-btn is-disconnected" id="powerButton" onclick="power()" aria-label="Bose speaker status unavailable">🚫️</button>
         </div>
     </div>
@@ -44,9 +44,25 @@
             <span class="now-playing-modal-eta" id="nowPlayingModalEta" aria-label="Playback time">--:-- / --:-- / --:--</span>
         </div>
         <div class="now-playing-modal-lyrics" id="nowPlayingModalLyrics">No lyrics available</div>
+        <div class="now-playing-lyrics-actions" id="nowPlayingLyricsActions" hidden>
+            <button type="button" class="now-playing-lyrics-button lyrics-delete-button" onclick="deleteCurrentLyrics()" aria-label="Delete lyrics">
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                    {% include "icons/lyric-blank.svg" %}
+                    <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/delete.svg" %}</g>
+                </svg>
+                <span>Delete lyrics</span>
+            </button>
+            <button type="button" class="now-playing-lyrics-button" onclick="toggleLyricsSearch()" aria-label="Search different song">
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                    {% include "icons/lyric-blank.svg" %}
+                    <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/music-note.svg" %}</g>
+                </svg>
+                <span>Search different song</span>
+            </button>
+        </div>
         <div class="now-playing-modal-controls">
             <button class="now-playing-modal-reconnect" type="button" onclick="reconnectStream()" aria-label="Reconnect stream" title="Reconnect stream">
-                <img src="/static/repeat-solid-full.svg" alt="">
+                <img src="/icons/repeat-solid-full.svg" alt="">
             </button>
             <button class="now-playing-modal-reconnect now-playing-modal-playpause" id="devicePlayPauseBtn" type="button" onclick="toggleDevicePlayback()" aria-label="Play stream on device" title="Play stream on device">
                 <svg id="devicePlayIcon" width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="6,3 20,12 6,21"/></svg>
@@ -59,5 +75,23 @@
                 <span class="vol-val">0%</span>
             </div>
         </div>
+
     </div>
+</div>
+
+<div class="playlist-modal lyrics-search-modal" id="nowPlayingLyricsSearchModal"
+     onclick="if(event.target === this) toggleLyricsSearch(false)">
+    <form class="playlist-modal-card lyrics-search-card" id="nowPlayingLyricsSearch"
+          role="dialog" aria-modal="true" aria-labelledby="lyricsSearchTitle"
+          onsubmit="searchLyrics(event)">
+        <h4 id="lyricsSearchTitle">Search lyrics for another song</h4>
+        <label for="lyricsSearchTrack">Song name</label>
+        <input type="text" id="lyricsSearchTrack" maxlength="200" required>
+        <label for="lyricsSearchArtist">Artist</label>
+        <input type="text" id="lyricsSearchArtist" maxlength="200" required>
+        <div class="playlist-modal-actions">
+            <button class="playlist-cancel" type="button" onclick="toggleLyricsSearch(false)">Cancel</button>
+            <button class="queue-playlist-btn" type="submit">Search</button>
+        </div>
+    </form>
 </div>

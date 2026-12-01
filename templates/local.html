@@ -50,11 +50,11 @@
                 {% if item.is_dir %}
                 <a href="{{ api_prefix }}/{{ item.rel_path }}" class="folder-link"
                     style="color:white;text-decoration:none;">
-                    <img class="file-icon" src="/static/folder.svg" alt="Folder">
+                    <img class="file-icon" src="/icons/folder.svg" alt="Folder">
                     <div class="file-name">{{ item.name }}</div>
                 </a>
                 {% else %}
-                <img class="file-icon" src="/static/music-note.svg" alt="Local Audio">
+                <img class="file-icon" src="/icons/music-note.svg" alt="Local Audio">
                 <div class="file-name">{{ item.name }}</div>
                 {% endif %}
 
@@ -122,7 +122,7 @@
                         let escapingPath = item.rel_path.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
                         card.innerHTML = `
-                    <img class="file-icon" src="${item.is_dir ? "/static/folder.svg" : "/static/music-note.svg"}" alt="${item.is_dir ? "Folder" : "Audio"}">
+                    <img class="file-icon" src="${item.is_dir ? "/icons/folder.svg" : "/icons/music-note.svg"}" alt="${item.is_dir ? "Folder" : "Audio"}">
                     <div class="file-name">
                         ${item.is_dir ? `<a href="${window.API_PREFIX}/${item.rel_path}" style="color:white;text-decoration:none">${item.name}</a>` : item.name}
                     </div>

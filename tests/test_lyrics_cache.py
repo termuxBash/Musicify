@@ -1,8 +1,13 @@
 import json
 import zlib
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from flask import Flask
 
 import services.lyrics_service as lyrics_service
 import core.history_db as history_db
+from core.stats import stats_bp
 
 
 class FakeResponse:
@@ -68,6 +73,144 @@ def test_lyrics_are_saved_and_reused_from_compact_json(
 
     assert cached_service.current_lyrics == [(1.0, "Romanized lyric")]
     assert cached_service.lyrics_source == "Lyrica"
+
+
+def test_manual_lyrics_search_bypasses_cache_and_saves_entered_work(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    history_db.save_lyrics_cache(
+        "Track",
+        "Artist",
+        [(1.0, "Incorrect cached lyric")],
+        "LRCLIB",
+    )
+    def unexpected_resolution(_query):
+        raise AssertionError("Manual searches must use the entered artist and track")
+
+    monkeypatch.setattr(
+        lyrics_service.LyricsService,
+        "_resolve_artist_and_track",
+        staticmethod(unexpected_resolution),
+    )
+    monkeypatch.setattr(
+        lyrics_service.requests,
+        "get",
+        lambda *_args, **_kwargs: FakeResponse([{
+            "syncedLyrics": "[00:02.00] Correct lyric",
+            "plainLyrics": "Correct lyric",
+        }]),
+    )
+
+    service = lyrics_service.LyricsService(lyrics_effort="LRCLIB")
+    service._load_lyrics(
+        "Artist - Track",
+        0,
+        search_artist="Artist",
+        search_track="Track",
+        skip_cache=True,
+    )
+
+    assert service.current_lyrics == [(2.0, "Correct lyric")]
+    assert history_db.get_lyrics_cache("Track", "Artist") == (
+        [(2.0, "Correct lyric")],
+        "LRCLIB",
+    )
+
+
+def test_deleting_active_lyrics_removes_only_current_cache_entry(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    history_db.save_lyrics_cache(
+        "Track",
+        "Artist",
+        [(1.0, "Current lyric")],
+        "LRCLIB",
+    )
+    history_db.save_lyrics_cache(
+        "Other Track",
+        "Other Artist",
+        [(1.0, "Keep this lyric")],
+        "LRCLIB",
+    )
+    service = lyrics_service.LyricsService(lyrics_effort="LRCLIB")
+    service._load_lyrics("Artist - Track", 0)
+
+    assert service.delete_current_lyrics()
+    assert service.current_lyrics == []
+    assert history_db.get_lyrics_cache("Track", "Artist") is None
+    assert history_db.get_lyrics_cache("Other Track", "Other Artist") == (
+        [(1.0, "Keep this lyric")],
+        "LRCLIB",
+    )
+
+
+def test_lyrics_management_routes_validate_and_dispatch_requests():
+    app = Flask(__name__)
+    app.register_blueprint(stats_bp)
+    lyrics_service_mock = SimpleNamespace(
+        enabled=True,
+        search=Mock(),
+        delete_current_lyrics=Mock(return_value=True),
+    )
+    app.lyrics_service = lyrics_service_mock
+    app.incogni_mode = True
+    client = app.test_client()
+
+    invalid_response = client.post(
+        "/lyrics/search",
+        json={"track_name": "Track", "artist_name": ""},
+    )
+    search_response = client.post(
+        "/lyrics/search",
+        json={"track_name": " Track ", "artist_name": " Artist "},
+    )
+    delete_response = client.post("/lyrics/delete")
+
+    assert invalid_response.status_code == 400
+    assert search_response.status_code == 200
+    lyrics_service_mock.search.assert_called_once_with(
+        "Track",
+        "Artist",
+        incognito_mode=True,
+    )
+    assert delete_response.status_code == 200
+    lyrics_service_mock.delete_current_lyrics.assert_called_once_with()
+
+
+def test_history_lyrics_route_deletes_cache_by_work_and_video(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    video_id = "abcdefghijk"
+    song_id = history_db.upsert_song(
+        video_id,
+        "Artist - Track",
+        track_name="Track",
+        artist_name="Artist",
+    )
+    history_db.save_lyrics_cache(
+        "Track",
+        "Artist",
+        [(1.0, "Cached lyric")],
+        "LRCLIB",
+        song_id=song_id,
+    )
+    app = Flask(__name__)
+    app.register_blueprint(stats_bp)
+
+    response = app.test_client().post(
+        "/lyrics/cache/delete",
+        json={"song_name": "Artist - Track", "video_id": video_id},
+    )
+
+    assert response.status_code == 200
+    assert response.json["message"] == "Cached lyrics deleted."
+    assert history_db.get_lyrics_cache("Track", "Artist") is None
 
 
 def test_lrclib_result_is_cached_when_no_higher_effort_is_requested(

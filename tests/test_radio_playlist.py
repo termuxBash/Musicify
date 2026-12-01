@@ -169,7 +169,7 @@ def test_station_lookup_uses_radio_thumbnail_when_art_is_unavailable(monkeypatch
     )
 
     assert station["name"] == "Example"
-    assert station["favicon"] == "/static/radio.svg"
+    assert station["favicon"] == "/icons/radio.svg"
 
 
 def test_queue_player_hands_radio_item_to_handler_without_ffmpeg():
