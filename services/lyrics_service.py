@@ -241,6 +241,9 @@ class LyricsService:
         search_artist=None,
         search_track=None,
         skip_cache=False,
+        force=False,
+        save_cache=False,
+        history_song_id=None,
     ):
         """Reset the timeline and fetch lyrics asynchronously for a new track."""
         with self._lock:
@@ -254,7 +257,7 @@ class LyricsService:
             self._cache_artist_name = None
             self._cache_song_id = None
 
-        if not song_title or not self.enabled:
+        if not song_title or (not self.enabled and not force):
             return
 
         threading.Thread(
@@ -269,11 +272,22 @@ class LyricsService:
                 search_artist,
                 search_track,
                 skip_cache,
+                save_cache,
+                history_song_id,
             ),
             daemon=True,
         ).start()
 
-    def search(self, track_name, artist_name, incognito_mode=False):
+    def search(
+        self,
+        track_name,
+        artist_name,
+        incognito_mode=False,
+        force=False,
+        save_cache=False,
+        video_id=None,
+        history_song_id=None,
+    ):
         """Fetch lyrics for explicitly supplied track and artist names."""
         self.reset(
             f"{artist_name} - {track_name}",
@@ -281,6 +295,10 @@ class LyricsService:
             search_artist=artist_name,
             search_track=track_name,
             skip_cache=True,
+            force=force,
+            save_cache=save_cache,
+            video_id=video_id,
+            history_song_id=history_song_id,
         )
 
     def delete_current_lyrics(self):
@@ -330,6 +348,8 @@ class LyricsService:
         search_artist=None,
         search_track=None,
         skip_cache=False,
+        save_cache=False,
+        history_song_id=None,
     ):
         with self._lock:
             lyrics_effort = self.lyrics_effort
@@ -363,8 +383,8 @@ class LyricsService:
                 self._cache_track_name = cache_track
                 self._cache_artist_name = cache_artist
 
-        song_row_id = None
-        if not incognito_mode:
+        song_row_id = history_song_id
+        if song_row_id is None and (not incognito_mode or save_cache):
             try:
                 if video_id:
                     song_row_id = upsert_song(
@@ -411,7 +431,11 @@ class LyricsService:
             logger.warning("Could not resolve a track for lyrics: %s", query)
             return
 
-        if not incognito_mode and (local_path or video_id):
+        if (
+            history_song_id is None
+            and (not incognito_mode or save_cache)
+            and (local_path or video_id)
+        ):
             try:
                 if video_id:
                     song_row_id = upsert_song(
@@ -528,15 +552,19 @@ class LyricsService:
                 best_lines = gemini_lines
                 best_source = "Gemini"
 
-        if best_lines and best_source and not incognito_mode:
+        if best_lines and best_source and (not incognito_mode or save_cache):
             try:
-                save_lyrics_cache(
+                cached = save_lyrics_cache(
                     cache_track,
                     cache_artist,
                     best_lines,
                     best_source,
                     song_id=song_row_id,
                 )
+                if cached:
+                    logger.info("Cached %d lyric lines for %s.", len(best_lines), query)
+                else:
+                    logger.warning("Lyrics were not cached for %s.", query)
             except (OSError, RuntimeError, sqlite3.Error) as error:
                 logger.warning("Could not cache lyrics for %s: %s", query, error)
 

@@ -787,7 +787,8 @@ function updateLyricsActionState(lyrics, nowPlaying, showLyrics) {
   const searchForm = document.getElementById("nowPlayingLyricsSearch");
   const hasLyrics = showLyrics && Array.isArray(lyrics) && lyrics.length > 0;
   if (actions) actions.hidden = !hasLyrics;
-  if (!hasLyrics && searchForm) toggleLyricsSearch(false);
+  const isHistorySearch = searchForm?.dataset.historySearch === "true";
+  if (!hasLyrics && searchForm && !isHistorySearch) toggleLyricsSearch(false);
   if (!hasLyrics || !nowPlaying) return;
 
   const title = nowPlaying.title || "";
@@ -811,7 +812,11 @@ function updateLyricsActionState(lyrics, nowPlaying, showLyrics) {
   if (!trackName) trackName = nowPlaying.song || title;
 
   const trackKey = nowPlaying.videoId || title;
-  if (searchForm && searchForm.dataset.trackKey !== trackKey) {
+  if (
+    searchForm &&
+    !isHistorySearch &&
+    searchForm.dataset.trackKey !== trackKey
+  ) {
     searchForm.dataset.trackKey = trackKey;
     const trackInput = document.getElementById("lyricsSearchTrack");
     const artistInput = document.getElementById("lyricsSearchArtist");
@@ -826,6 +831,7 @@ function toggleLyricsSearch(show = true) {
   const modal = document.getElementById("nowPlayingLyricsSearchModal");
   if (!form || !modal) return;
   modal.classList.toggle("open", show);
+  if (!show) delete form.dataset.historySearch;
   if (show) document.getElementById("lyricsSearchTrack")?.focus();
 }
 
@@ -847,6 +853,12 @@ async function searchLyrics(event) {
   event.preventDefault();
   const trackName = document.getElementById("lyricsSearchTrack")?.value.trim();
   const artistName = document.getElementById("lyricsSearchArtist")?.value.trim();
+  const searchForm = document.getElementById("nowPlayingLyricsSearch");
+  const historySearch = searchForm?.dataset.historySearch === "true";
+  const historyTable = searchForm?.dataset.historyTable || "";
+  const historyRecordId = searchForm?.dataset.historyRecordId || "";
+  const previousCacheSignature =
+    searchForm?.dataset.historyCacheSignature || "[]";
   if (!trackName || !artistName) {
     showPopup("Enter both a song name and artist.");
     return;
@@ -856,13 +868,22 @@ async function searchLyrics(event) {
     const response = await fetch("/lyrics/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ track_name: trackName, artist_name: artistName }),
+      body: JSON.stringify({
+        track_name: trackName,
+        artist_name: artistName,
+        history_search: historySearch,
+        history_table: historySearch ? historyTable : undefined,
+        history_record_id: historySearch ? historyRecordId : undefined,
+      }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || "Could not search lyrics.");
     toggleLyricsSearch(false);
     showPopup(data.message || "Searching for lyrics...");
     await updateStats();
+    if (historySearch) {
+      window.waitForHistoryLyricsCache?.(previousCacheSignature);
+    }
   } catch (error) {
     console.error("Could not search lyrics:", error);
     showPopup(error.message || "Could not search lyrics.");

@@ -107,19 +107,60 @@ include "_head.html" %}
     color: #fff;
   }
 
-  .btn-lyrics-delete {
+  .history-lyrics-modal {
+    z-index: 10000;
+  }
+
+  .history-lyrics-content {
+    width: min(92vw, 620px);
+  }
+
+  .history-lyrics-source {
+    color: #999;
+    font-size: 0.8rem;
+    margin: -8px 0 12px;
+  }
+
+  .history-lyrics-text {
+    max-height: 55vh;
+    min-height: 54px;
+    overflow-y: auto;
+    padding: 14px 16px;
+    border: 1px solid #333;
+    border-radius: 10px;
+    background: #181818;
+    color: #ddd;
+    line-height: 1.7;
+    white-space: pre-wrap;
+  }
+
+  .history-lyrics-line {
+    padding: 2px 0;
+  }
+
+  .history-lyrics-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .history-lyrics-action svg {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+  }
+
+  .history-lyrics-delete {
     color: #f66;
     border-color: #922;
   }
 
-  .btn-lyrics-delete:hover {
+  .history-lyrics-delete:hover {
     background: #722;
   }
 
-  .btn-lyrics-delete svg {
-    display: block;
-    width: 20px;
-    height: 20px;
+  .history-lyrics-modal ~ .lyrics-search-modal {
+    z-index: 10001;
   }
 
   .active-pill {
@@ -698,13 +739,6 @@ include "_head.html" %}
             </td>
             <td class="col-actions" style="text-align: right">
               <div class="row-actions" style="justify-content: flex-end">
-                <button class="hist-btn btn-icon btn-lyrics-delete" onclick="deleteLyricsFromHistory({{ r.id }})"
-                  title="Delete cached lyrics" aria-label="Delete cached lyrics for {{ r.song_name }}">
-                  <svg viewBox="0 0 32 32" aria-hidden="true">
-                    {% include "icons/lyric-blank.svg" %}
-                    <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/delete.svg" %}</g>
-                  </svg>
-                </button>
                 <button class="hist-btn hist-btn-edit btn-icon btn-edit" onclick="openEditRecordModal({{ r.id }})"
                   title="Edit record">
                   ✏️
@@ -802,6 +836,11 @@ include "_head.html" %}
           <input type="datetime-local" id="editDateTime" class="hist-datetime-picker"
             style="width: 100%; box-sizing: border-box" required />
         </div>
+        <div class="modal-buttons" style="justify-content: flex-start; margin-bottom: 16px">
+          <button type="button" class="hist-btn" onclick="openHistoryLyrics()">
+            ♪ Lyrics
+          </button>
+        </div>
         <div class="modal-buttons">
           <button type="button" class="hist-btn" onclick="closeEditRecordModal()">
             Cancel
@@ -811,6 +850,37 @@ include "_head.html" %}
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Cached Lyrics for History Record -->
+  <div class="modal-overlay history-lyrics-modal" id="historyLyricsModal"
+    onclick="if (event.target === this) closeHistoryLyrics()">
+    <div class="modal-content history-lyrics-content" role="dialog" aria-modal="true"
+      aria-labelledby="historyLyricsTitle">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px">
+        <h3 id="historyLyricsTitle" style="margin:0; color:var(--spotify-green)">Cached Lyrics</h3>
+        <button type="button" class="hist-btn" onclick="closeHistoryLyrics()" aria-label="Close lyrics">✕</button>
+      </div>
+      <div class="history-lyrics-source" id="historyLyricsSource"></div>
+      <div class="history-lyrics-text" id="historyLyricsText" aria-live="polite">Loading cached lyrics...</div>
+      <div class="modal-buttons">
+        <button type="button" class="hist-btn history-lyrics-action" onclick="searchAndSaveHistoryLyrics()">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            {% include "icons/lyric-blank.svg" %}
+            <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/music-note.svg" %}</g>
+          </svg>
+          <span>Search &amp; save new lyrics</span>
+        </button>
+        <button type="button" class="hist-btn history-lyrics-action history-lyrics-delete"
+          onclick="deleteLyricsFromHistory(historyLyricsRecordId)">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            {% include "icons/lyric-blank.svg" %}
+            <g transform="translate(17 17) scale(.38)" fill="currentColor">{% include "icons/delete.svg" %}</g>
+          </svg>
+          Delete lyrics
+        </button>
+      </div>
     </div>
   </div>
 
@@ -841,6 +911,8 @@ include "_head.html" %}
   <script>
     window.API_PREFIX = "{{ api_prefix }}";
     const CURRENT_TABLE = "{{ current_table }}";
+    let historyLyricsRecordId = null;
+    let historyLyricsCacheSignature = "[]";
 
     function changeTable(tbl) {
       window.location.href =
@@ -1060,6 +1132,117 @@ include "_head.html" %}
       document.getElementById("editRecordModal").classList.remove("open");
     }
 
+    async function openHistoryLyrics() {
+      const id = document.getElementById("editRecordId").value;
+      const tr = document.getElementById("row-" + id);
+      if (!tr) return;
+
+      historyLyricsRecordId = id;
+      document.getElementById("historyLyricsTitle").textContent =
+        "Cached Lyrics: " + tr.querySelector(".song-name-input").value.trim();
+      document.getElementById("historyLyricsSource").textContent = "";
+      document.getElementById("historyLyricsText").textContent =
+        "Loading cached lyrics...";
+      document.getElementById("historyLyricsModal").classList.add("open");
+
+      try {
+        const response = await fetch("/lyrics/cache/get", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            song_name: tr.querySelector(".song-name-input").value.trim(),
+            video_id: tr.querySelector(".song-id-input").value.trim(),
+            history_table: CURRENT_TABLE,
+            history_record_id: id,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load cached lyrics.");
+        }
+        if (historyLyricsRecordId !== id) return;
+        const lyricsText = document.getElementById("historyLyricsText");
+        const lyrics = Array.isArray(data.lyrics) ? data.lyrics : [];
+        historyLyricsCacheSignature = JSON.stringify(lyrics);
+        lyricsText.replaceChildren();
+        if (lyrics.length === 0) {
+          lyricsText.textContent = "No cached lyrics available.";
+        } else {
+          lyrics.forEach(({ text }) => {
+            const line = document.createElement("div");
+            line.className = "history-lyrics-line";
+            line.textContent = text;
+            lyricsText.appendChild(line);
+          });
+        }
+        document.getElementById("historyLyricsSource").textContent =
+          data.source ? `Source: ${data.source}` : "";
+      } catch (error) {
+        document.getElementById("historyLyricsText").textContent =
+          error.message || "Could not load cached lyrics.";
+      }
+    }
+
+    function closeHistoryLyrics() {
+      document.getElementById("historyLyricsModal").classList.remove("open");
+      historyLyricsRecordId = null;
+    }
+
+    function searchAndSaveHistoryLyrics() {
+      const tr = document.getElementById("row-" + historyLyricsRecordId);
+      if (!tr) return;
+      const songName = tr.querySelector(".song-name-input").value.trim();
+      const match = songName.match(/^(.+?)\s[-–—]\s(.+)$/);
+      const searchForm = document.getElementById("nowPlayingLyricsSearch");
+      searchForm.dataset.historyCacheSignature = historyLyricsCacheSignature;
+      searchForm.dataset.historyTable = CURRENT_TABLE;
+      searchForm.dataset.historyRecordId = String(historyLyricsRecordId);
+      document.getElementById("lyricsSearchArtist").value = match
+        ? match[1]
+        : "";
+      document.getElementById("lyricsSearchTrack").value = match
+        ? match[2]
+        : songName;
+      searchForm.dataset.historySearch = "true";
+      toggleLyricsSearch(true);
+    }
+
+    async function waitForHistoryLyricsCache(previousSignature) {
+      const id = historyLyricsRecordId;
+      if (id === null) return;
+
+      try {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (String(historyLyricsRecordId) !== String(id)) return;
+          const tr = document.getElementById("row-" + id);
+          if (!tr) return;
+          const response = await fetch("/lyrics/cache/get", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              song_name: tr.querySelector(".song-name-input").value.trim(),
+              video_id: tr.querySelector(".song-id-input").value.trim(),
+              history_table: CURRENT_TABLE,
+              history_record_id: id,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.message || "Could not refresh cached lyrics.");
+          }
+          const lyrics = Array.isArray(data.lyrics) ? data.lyrics : [];
+          if (lyrics.length > 0 && JSON.stringify(lyrics) !== previousSignature) {
+            await openHistoryLyrics();
+            showPopup("New lyrics saved to this history record.");
+            return;
+          }
+        }
+      } catch (error) {
+        showPopup(error.message || "Could not refresh cached lyrics.");
+      }
+    }
+
     async function submitEditRecord(e) {
       e.preventDefault();
       const id = document.getElementById("editRecordId").value;
@@ -1210,6 +1393,9 @@ include "_head.html" %}
           throw new Error(data.message || "Failed to delete cached lyrics.");
         }
         showPopup(data.message || "Cached lyrics deleted.");
+        if (String(historyLyricsRecordId) === String(id)) {
+          await openHistoryLyrics();
+        }
       } catch (error) {
         showPopup(error.message || "Network error deleting cached lyrics.");
       }

@@ -350,19 +350,33 @@
             };
             const payload = inlineJson(queueSong);
             return `
-                <article class="song-card">
-                    <div class="song-card-art">
-                        <img src="${escapeHtml(song.thumbnail || "")}" alt="" loading="lazy">
-                        <div class="song-card-art-badges">${songThumbnailBadges(song)}</div>
+                <article class="library-track-swipe search-song-swipe">
+                    <div class="library-track-swipe-bg library-track-swipe-bg-next" aria-hidden="true">
+                        <img src="${swipeNextIconUrl}" alt="">
+                        <span>Play next</span>
                     </div>
-                    <p>${escapeHtml(song.title || "")}</p>
-                    <div class="song-card-metadata">${songMetadataMarkup(song)}</div>
-                    <div class="card-actions">
-                        <button class="queue-icon-btn" onclick='addToQueue(${payload}, this)' title="Queue song">
-                            ${queueButtonSvg()}
-                        </button>
-                        <button class="playlist-btn" type="button" onclick='openPlaylistMenu(${payload}, this)'
-                            title="Add to playlist">🎶️</button>
+                    <div class="library-track-swipe-bg library-track-swipe-bg-queue" aria-hidden="true">
+                        <img src="${swipeQueueIconUrl}" alt="">
+                        <span>Queue</span>
+                    </div>
+                    <div class="library-track-swipe-content search-song-swipe-content">
+                        <div class="song-card">
+                            <div class="song-card-art">
+                                <img src="${escapeHtml(song.thumbnail || "")}" alt="" loading="lazy">
+                                <div class="song-card-art-badges">${songThumbnailBadges(song)}</div>
+                            </div>
+                            <p>${escapeHtml(song.title || "")}</p>
+                            <div class="song-card-metadata">${songMetadataMarkup(song)}</div>
+                            <div class="card-actions">
+                                <button class="queue-icon-btn search-song-queue-button"
+                                    data-song="${escapeHtml(JSON.stringify(queueSong))}"
+                                    onclick='addToQueue(${payload}, this)' title="Queue song">
+                                    ${queueButtonSvg()}
+                                </button>
+                                <button class="playlist-btn" type="button" onclick='openPlaylistMenu(${payload}, this)'
+                                    title="Add to playlist">🎶️</button>
+                            </div>
+                        </div>
                     </div>
                 </article>`;
         }
@@ -485,6 +499,93 @@
         }
 
         const searchForm = document.getElementById("searchForm");
+        const swipeNextIconUrl = "{{ url_for('icon_asset', icon_name='forward-fast-solid-full') }}";
+        const swipeQueueIconUrl = "{{ url_for('icon_asset', icon_name='queue') }}";
+        const searchSwipeOptions = (playNext) => ({
+            enqueueUrl: API_PREFIX + (playNext
+                ? (window.incogniMode ? "/enqueue_next_incognito" : "/enqueue_next")
+                : (window.incogniMode ? "/enqueue_incognito" : "/enqueue")),
+            acquireUrl: API_PREFIX + "/acquire",
+            payload: (track) => track,
+            takeoverOwners: ["local", "playlist", "radio"]
+        });
+        if (window.matchMedia("(pointer: coarse)").matches) {
+            let swipeStart = null;
+            let suppressSearchClickUntil = 0;
+
+            const resetSearchSwipe = (row) => {
+                if (!row) return;
+                const content = row.querySelector(".search-song-swipe-content");
+                content.style.transition = "";
+                content.style.transform = "";
+                row.classList.remove("swiping-next", "swiping-queue");
+            };
+
+            resultsGrid.addEventListener("touchstart", (event) => {
+                if (event.touches.length !== 1) {
+                    swipeStart = null;
+                    return;
+                }
+                const touch = event.touches[0];
+                swipeStart = {
+                    row: event.target.closest(".search-song-swipe"),
+                    x: touch.clientX,
+                    y: touch.clientY
+                };
+            }, { passive: true });
+
+            resultsGrid.addEventListener("touchmove", (event) => {
+                if (!swipeStart?.row || event.touches.length !== 1) return;
+                const touch = event.touches[0];
+                const deltaX = touch.clientX - swipeStart.x;
+                const deltaY = touch.clientY - swipeStart.y;
+                if (Math.abs(deltaX) > 10 && Math.abs(deltaX) > Math.abs(deltaY)) {
+                    event.preventDefault();
+                    const content = swipeStart.row.querySelector(".search-song-swipe-content");
+                    content.style.transition = "none";
+                    content.style.transform = `translateX(${deltaX}px)`;
+                    swipeStart.row.classList.toggle("swiping-next", deltaX > 0);
+                    swipeStart.row.classList.toggle("swiping-queue", deltaX < 0);
+                }
+            }, { passive: false });
+
+            resultsGrid.addEventListener("touchend", (event) => {
+                if (!swipeStart?.row) return;
+                const touch = event.changedTouches[0];
+                const deltaX = touch.clientX - swipeStart.x;
+                const deltaY = touch.clientY - swipeStart.y;
+                const row = swipeStart.row;
+                swipeStart = null;
+                resetSearchSwipe(row);
+
+                if (
+                    Math.abs(deltaX) < row.clientWidth * 0.5 ||
+                    Math.abs(deltaX) < Math.abs(deltaY)
+                ) return;
+
+                event.preventDefault();
+                suppressSearchClickUntil = Date.now() + 500;
+                const button = row.querySelector(".search-song-queue-button");
+                enqueueSong(
+                    JSON.parse(button.dataset.song),
+                    button,
+                    searchSwipeOptions(deltaX > 0)
+                );
+            }, { passive: false });
+
+            resultsGrid.addEventListener("touchcancel", () => {
+                resetSearchSwipe(swipeStart?.row);
+                swipeStart = null;
+            }, { passive: true });
+
+            resultsGrid.addEventListener("click", (event) => {
+                if (Date.now() < suppressSearchClickUntil) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+        }
+
         searchForm.onsubmit = async (e) => {
             e.preventDefault();
             currentView = "search";

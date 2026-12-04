@@ -364,7 +364,7 @@ def _normalize_work_key(track_name, artist_name=None):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def get_lyrics_cache(track_name, artist_name=None, song_id=None):
+def get_lyrics_cache(track_name, artist_name=None, song_id=None, video_id=None):
     """Return cached lyric lines and their provider for a normalized work key."""
     import json
 
@@ -381,6 +381,18 @@ def get_lyrics_cache(track_name, artist_name=None, song_id=None):
             """,
             (work_key,),
         ).fetchone()
+        if row is None and video_id is not None:
+            row = conn.execute(
+                """
+                SELECT cached.lyrics, cached.source
+                FROM lyrics_db.lyrics AS cached
+                JOIN songs ON songs.id = cached.song_id
+                WHERE songs.youtube_id = ?
+                ORDER BY cached.updated_at DESC
+                LIMIT 1
+                """,
+                (normalize_video_id(video_id),),
+            ).fetchone()
         if row is None and song_id is not None:
             row = conn.execute(
                 """
@@ -874,6 +886,40 @@ def get_history_rows(table_name=None):
             "datetime_str": timestamp_to_iso_datetime(r["timestamp"])
         })
     return result
+
+
+def get_history_song_link(table_name, row_id):
+    """Return a history row's canonical song link, creating it if missing."""
+    table = _safe_table(table_name)
+    try:
+        history_id = int(row_id)
+    except (TypeError, ValueError):
+        return None
+
+    with get_connection() as conn:
+        row = conn.execute(
+            f'SELECT song_name, song_id, song_pk FROM "{table}" WHERE id = ?',
+            (history_id,),
+        ).fetchone()
+    if row is None:
+        return None
+
+    song_pk = row["song_pk"]
+    if song_pk is None:
+        song_pk = upsert_song(row["song_id"], row["song_name"])
+        if song_pk is None:
+            return None
+        with get_connection() as conn:
+            conn.execute(
+                f'UPDATE "{table}" SET song_pk = ? WHERE id = ? AND song_pk IS NULL',
+                (song_pk, history_id),
+            )
+            conn.commit()
+    return {
+        "song_name": row["song_name"],
+        "video_id": row["song_id"],
+        "song_pk": song_pk,
+    }
 
 
 def add_entry(table_name, song_name, song_id, number_of_listens=1, timestamp=None, datetime_str=None):

@@ -23,6 +23,8 @@ from core import settings
 from core.bose_routes import ctrl, get_status, power_off_bose
 from core.history_db import (
     delete_lyrics_cache_for_video,
+    get_history_song_link,
+    get_lyrics_cache,
     is_blacklisted_rick_roll,
     normalize_video_id,
     record_rick_roll_timestamp,
@@ -260,7 +262,7 @@ def toggle_lyrics():
 def delete_lyrics():
     try:
         deleted = current_app.lyrics_service.delete_current_lyrics()
-    except (OSError, RuntimeError, sqlite3.Error):
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
         logger.exception("Could not delete the current lyrics.")
         return jsonify({"status": "error", "message": "Could not delete lyrics."}), 500
     return jsonify({
@@ -290,6 +292,43 @@ def delete_history_lyrics():
     })
 
 
+@stats_bp.route("/lyrics/cache/get", methods=["POST"])
+def get_history_lyrics():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Song name and video ID are required."}), 400
+    song_name = data.get("song_name")
+    video_id = normalize_video_id(data.get("video_id"))
+    if not isinstance(song_name, str) or not song_name.strip() or not video_id:
+        return jsonify({"status": "error", "message": "Song name and valid video ID are required."}), 400
+
+    try:
+        history_table = data.get("history_table")
+        history_record_id = data.get("history_record_id")
+        history_song = (
+            get_history_song_link(history_table, history_record_id)
+            if history_table and history_record_id is not None
+            else None
+        )
+        cached = get_lyrics_cache(
+            song_name.strip(),
+            song_id=history_song["song_pk"] if history_song else None,
+            video_id=video_id,
+        )
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
+        logger.exception("Could not read history lyrics for %s.", video_id)
+        return jsonify({"status": "error", "message": "Could not load cached lyrics."}), 500
+
+    if cached is None:
+        return jsonify({"status": "success", "lyrics": [], "source": None})
+    lyric_lines, source = cached
+    return jsonify({
+        "status": "success",
+        "lyrics": [{"time": timestamp, "text": text} for timestamp, text in lyric_lines],
+        "source": source,
+    })
+
+
 @stats_bp.route("/lyrics/search", methods=["POST"])
 def search_lyrics():
     data = request.get_json(silent=True)
@@ -308,14 +347,32 @@ def search_lyrics():
             "message": "Enter a track and artist (up to 200 characters each).",
         }), 400
 
+    history_search = data.get("history_search") is True
     lyrics_service = current_app.lyrics_service
-    if not lyrics_service.enabled:
+    if not lyrics_service.enabled and not history_search:
         return jsonify({"status": "error", "message": "Enable lyrics before searching."}), 409
-    lyrics_service.search(
-        track_name,
-        artist_name,
-        incognito_mode=current_app.incogni_mode,
-    )
+    search_options = {"incognito_mode": current_app.incogni_mode}
+    if history_search:
+        history_table = data.get("history_table")
+        history_record_id = data.get("history_record_id")
+        if not isinstance(history_table, str) or history_record_id is None:
+            return jsonify({
+                "status": "error",
+                "message": "A history record is required to save lyrics.",
+            }), 400
+        try:
+            history_song = get_history_song_link(history_table, history_record_id)
+        except ValueError:
+            history_song = None
+        if not history_song:
+            return jsonify({
+                "status": "error",
+                "message": "Could not find the selected history record.",
+            }), 404
+        search_options["force"] = True
+        search_options["save_cache"] = True
+        search_options["history_song_id"] = history_song["song_pk"]
+    lyrics_service.search(track_name, artist_name, **search_options)
     return jsonify({"status": "success", "message": "Searching for lyrics..."})
 
 
