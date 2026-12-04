@@ -1754,6 +1754,17 @@ body.center-player-page .main.shift {
   background: transparent;
 }
 
+.artist-catalog-swipe {
+  min-width: 0;
+}
+
+.artist-catalog-swipe-content {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+
 .history-track-swipe-content {
   flex-direction: row;
   align-items: center;

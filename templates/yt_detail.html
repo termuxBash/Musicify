@@ -96,37 +96,49 @@
         <section class="library-panel library-detail-section">
             <h2>{{ section.title }}</h2>
             {% if section.type == "tracks" %}
-            <div class="library-cards">
+            <div class="library-cards artist-track-list">
                 {% for song in section["items"] %}
-                <article class="library-card library-catalog-track">
-                    <div class="library-song-main">
-                        <button type="button" class="library-track-play queue-icon-btn"
-                            title="Play song" aria-label="Play {{ song.title }}"
-                            data-title="{{ song.title }}" data-video-id="{{ song.videoId }}"
-                            data-thumbnail="{{ song.thumbnail or ('https://img.youtube.com/vi/' ~ song.videoId ~ '/hqdefault.jpg') }}">
-                            <img class="library-track-thumbnail"
-                                src="{{ song.thumbnail or ('https://i.ytimg.com/vi/' ~ song.videoId ~ '/default.jpg') }}"
-                                alt="" loading="lazy">
-                            <span class="library-play-overlay">
-                                <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
-                                    <polygon points="6,3 20,12 6,21"></polygon>
-                                </svg>
-                                <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}" alt="">
-                                <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}" alt="">
-                            </span>
-                        </button>
-                        <span>{{ song.title }}</span>
-                        <span class="library-track-duration">{{ song.duration or "—" }}</span>
+                <div class="library-track-swipe artist-catalog-swipe">
+                    <div class="library-track-swipe-bg library-track-swipe-bg-next" aria-hidden="true">
+                        <img src="{{ url_for('icon_asset', icon_name='forward-fast-solid-full') }}" alt="">
+                        <span>Play next</span>
                     </div>
-                    {% if song.artists %}
-                    <p class="library-subtitle">
-                        {% for artist in song.artists %}
-                        {% if not loop.first %}, {% endif %}
-                        <a href="{{ url_for('youtube.artist_detail', name=artist.name) }}">{{ artist.name }}</a>
-                        {% endfor %}
-                    </p>
-                    {% endif %}
-                </article>
+                    <div class="library-track-swipe-bg library-track-swipe-bg-queue" aria-hidden="true">
+                        <img src="{{ url_for('icon_asset', icon_name='queue') }}" alt="">
+                        <span>Queue</span>
+                    </div>
+                    <div class="library-track-swipe-content artist-catalog-swipe-content">
+                        <article class="library-card library-catalog-track">
+                            <div class="library-song-main">
+                                <button type="button" class="library-track-play queue-icon-btn"
+                                    title="Play song" aria-label="Play {{ song.title }}"
+                                    data-title="{{ song.title }}" data-video-id="{{ song.videoId }}"
+                                    data-thumbnail="{{ song.thumbnail or ('https://img.youtube.com/vi/' ~ song.videoId ~ '/hqdefault.jpg') }}">
+                                    <img class="library-track-thumbnail"
+                                        src="{{ song.thumbnail or ('https://i.ytimg.com/vi/' ~ song.videoId ~ '/default.jpg') }}"
+                                        alt="" loading="lazy">
+                                    <span class="library-play-overlay">
+                                        <svg class="qi-play" width="14" height="14" viewBox="0 0 24 24" fill="white">
+                                            <polygon points="6,3 20,12 6,21"></polygon>
+                                        </svg>
+                                        <img class="status-icon status-icon-spinner" src="{{ url_for('icon_asset', icon_name='spinner') }}" alt="">
+                                        <img class="status-icon status-icon-check" src="{{ url_for('icon_asset', icon_name='checkmark') }}" alt="">
+                                    </span>
+                                </button>
+                                <span>{{ song.title }}</span>
+                                <span class="library-track-duration">{{ song.duration or "—" }}</span>
+                            </div>
+                            {% if song.artists %}
+                            <p class="library-subtitle">
+                                {% for artist in song.artists %}
+                                {% if not loop.first %}, {% endif %}
+                                <a href="{{ url_for('youtube.artist_detail', name=artist.name) }}">{{ artist.name }}</a>
+                                {% endfor %}
+                            </p>
+                            {% endif %}
+                        </article>
+                    </div>
+                </div>
                 {% endfor %}
             </div>
             {% else %}
@@ -242,7 +254,9 @@
             });
         });
 
-        const swipeTrackLists = document.querySelectorAll("#albumTracks, #historyTracks");
+        const swipeTrackLists = document.querySelectorAll(
+            "#albumTracks, #historyTracks, .artist-track-list"
+        );
         if (swipeTrackLists.length && window.matchMedia("(pointer: coarse)").matches) {
             swipeTrackLists.forEach((trackList) => {
                 let swipeStart = null;
