@@ -28,6 +28,7 @@ from core.history_db import (
     is_blacklisted_rick_roll,
     normalize_video_id,
     record_rick_roll_timestamp,
+    sanitize_table_name,
 )
 from services.yt_service import YTService
 
@@ -304,6 +305,8 @@ def get_history_lyrics():
 
     try:
         history_table = data.get("history_table")
+        if history_table:
+            history_table = sanitize_table_name(history_table)
         history_record_id = data.get("history_record_id")
         history_song = (
             get_history_song_link(history_table, history_record_id)
