@@ -784,12 +784,24 @@ function openNowPlaying() {
 
 function updateLyricsActionState(lyrics, nowPlaying, showLyrics) {
   const actions = document.getElementById("nowPlayingLyricsActions");
+  const deleteButton = actions?.querySelector(".lyrics-delete-button");
+  const searchButton = actions?.querySelector(".lyrics-search-button");
   const searchForm = document.getElementById("nowPlayingLyricsSearch");
   const hasLyrics = showLyrics && Array.isArray(lyrics) && lyrics.length > 0;
-  if (actions) actions.hidden = !hasLyrics;
+  const canSearch = showLyrics && Boolean(nowPlaying);
+  if (actions) actions.hidden = !canSearch;
+  if (deleteButton) deleteButton.hidden = !hasLyrics;
+  if (searchButton) {
+    const searchLabel = hasLyrics ? "Search different song" : "Search for lyrics";
+    searchButton.setAttribute("aria-label", searchLabel);
+    const label = searchButton.querySelector("span");
+    if (label && label.textContent !== searchLabel) {
+      label.textContent = searchLabel;
+    }
+  }
   const isHistorySearch = searchForm?.dataset.historySearch === "true";
-  if (!hasLyrics && searchForm && !isHistorySearch) toggleLyricsSearch(false);
-  if (!hasLyrics || !nowPlaying) return;
+  if (!canSearch && searchForm && !isHistorySearch) toggleLyricsSearch(false);
+  if (!canSearch) return;
 
   const title = nowPlaying.title || "";
   const artists = Array.isArray(nowPlaying.artists)

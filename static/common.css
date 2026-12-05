@@ -2641,6 +2641,10 @@ body:has(#sidePanel.open) .player-bar {
   cursor: pointer;
 }
 
+.now-playing-lyrics-button[hidden] {
+  display: none;
+}
+
 .now-playing-lyrics-button svg {
   width: 28px;
   height: 28px;
