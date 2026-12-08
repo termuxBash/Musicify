@@ -373,14 +373,18 @@ def get_lyrics_cache(track_name, artist_name=None, song_id=None, video_id=None):
         return None
 
     with get_lyrics_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT lyrics, source
-            FROM lyrics_db.lyrics
-            WHERE work_key = ?
-            """,
-            (work_key,),
-        ).fetchone()
+        row = None
+        if song_id is not None:
+            row = conn.execute(
+                """
+                SELECT lyrics, source
+                FROM lyrics_db.lyrics
+                WHERE song_id = ?
+                ORDER BY updated_at DESC, id DESC
+                LIMIT 1
+                """,
+                (song_id,),
+            ).fetchone()
         if row is None and video_id is not None:
             row = conn.execute(
                 """
@@ -388,21 +392,19 @@ def get_lyrics_cache(track_name, artist_name=None, song_id=None, video_id=None):
                 FROM lyrics_db.lyrics AS cached
                 JOIN songs ON songs.id = cached.song_id
                 WHERE songs.youtube_id = ?
-                ORDER BY cached.updated_at DESC
+                ORDER BY cached.updated_at DESC, cached.id DESC
                 LIMIT 1
                 """,
                 (normalize_video_id(video_id),),
             ).fetchone()
-        if row is None and song_id is not None:
+        if row is None:
             row = conn.execute(
                 """
                 SELECT lyrics, source
                 FROM lyrics_db.lyrics
-                WHERE song_id = ?
-                ORDER BY updated_at DESC
-                LIMIT 1
+                WHERE work_key = ?
                 """,
-                (song_id,),
+                (work_key,),
             ).fetchone()
     if not row or not row["lyrics"]:
         return None

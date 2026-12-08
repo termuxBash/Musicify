@@ -354,7 +354,10 @@ def search_lyrics():
     lyrics_service = current_app.lyrics_service
     if not lyrics_service.enabled and not history_search:
         return jsonify({"status": "error", "message": "Enable lyrics before searching."}), 409
-    search_options = {"incognito_mode": current_app.incogni_mode}
+    search_options = {
+        "incognito_mode": current_app.incogni_mode,
+        "save_cache": True,
+    }
     if history_search:
         history_table = data.get("history_table")
         history_record_id = data.get("history_record_id")
@@ -373,8 +376,14 @@ def search_lyrics():
                 "message": "Could not find the selected history record.",
             }), 404
         search_options["force"] = True
-        search_options["save_cache"] = True
         search_options["history_song_id"] = history_song["song_pk"]
+    else:
+        current_song = current_app.player.status().get("current_song")
+        video_id = normalize_video_id(
+            current_song.get("videoId") if isinstance(current_song, dict) else None
+        )
+        if video_id:
+            search_options["video_id"] = video_id
     lyrics_service.search(track_name, artist_name, **search_options)
     return jsonify({"status": "success", "message": "Searching for lyrics..."})
 

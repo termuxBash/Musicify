@@ -137,6 +137,61 @@ def test_manual_lyrics_search_bypasses_cache_and_saves_entered_work(
     assert cached_song["song_id"] == history_song_id
 
 
+def test_manual_search_cache_overrides_old_lyrics_for_the_same_video(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+    video_id = "abcdefghijk"
+    song_id = history_db.upsert_song(
+        video_id,
+        "Artist - Track",
+        track_name="Track",
+        artist_name="Artist",
+    )
+    history_db.save_lyrics_cache(
+        "Track",
+        "Artist",
+        [(1.0, "Incorrect cached lyric")],
+        "LRCLIB",
+        song_id=song_id,
+    )
+    monkeypatch.setattr(
+        lyrics_service.requests,
+        "get",
+        lambda *_args, **_kwargs: FakeResponse([{
+            "syncedLyrics": "[00:02.00] Correct lyric",
+            "plainLyrics": "Correct lyric",
+        }]),
+    )
+
+    search_service = lyrics_service.LyricsService(lyrics_effort="LRCLIB")
+    search_service._load_lyrics(
+        "Artist - Track",
+        0,
+        incognito_mode=True,
+        search_artist="Correct Artist",
+        search_track="Correct Track",
+        skip_cache=True,
+        save_cache=True,
+        video_id=video_id,
+    )
+    assert search_service.current_lyrics == [(2.0, "Correct lyric")]
+
+    def unexpected_request(*_args, **_kwargs):
+        raise AssertionError("The corrected lyrics must be reused from cache")
+
+    monkeypatch.setattr(lyrics_service.requests, "get", unexpected_request)
+    playback_service = lyrics_service.LyricsService(lyrics_effort="LRCLIB")
+    playback_service._load_lyrics(
+        "Artist - Track",
+        0,
+        video_id=video_id,
+    )
+
+    assert playback_service.current_lyrics == [(2.0, "Correct lyric")]
+
+
 def test_forced_manual_search_runs_when_lyrics_are_disabled():
     service = lyrics_service.LyricsService(enabled=False)
     with patch("services.lyrics_service.threading.Thread") as thread_mock:
@@ -185,6 +240,9 @@ def test_lyrics_management_routes_validate_and_dispatch_requests():
     )
     app.lyrics_service = lyrics_service_mock
     app.incogni_mode = True
+    app.player = SimpleNamespace(
+        status=Mock(return_value={"current_song": {"videoId": "abcdefghijk"}})
+    )
     client = app.test_client()
 
     invalid_response = client.post(
@@ -203,6 +261,8 @@ def test_lyrics_management_routes_validate_and_dispatch_requests():
         "Track",
         "Artist",
         incognito_mode=True,
+        save_cache=True,
+        video_id="abcdefghijk",
     )
     assert delete_response.status_code == 200
     lyrics_service_mock.delete_current_lyrics.assert_called_once_with()
