@@ -726,30 +726,37 @@ def album_detail(name):
         return "Album name is required.", 400
 
     browse_id = request.args.get("browseId", "").strip()
+    playlist_id = request.args.get("playlistId", "").strip()
+    if playlist_id and not _PLAYLIST_ID_RE.fullmatch(playlist_id):
+        return "Invalid YouTube playlist ID.", 400
+
     try:
         client = YTMusic()
-        match = _find_ytmusic_result(
-            client,
-            query,
-            "albums",
-            "title",
-            browse_id=browse_id,
-        )
-        if not match or not match.get("browseId"):
-            return render_template(
-                "yt_detail.html",
-                page_title=query,
-                api_prefix=url_for("youtube.index").rstrip("/"),
-                detail_error=f"No YT Music album found for {query}.",
-            ), 404
-        album = client.get_album(match["browseId"])
+        if playlist_id:
+            album = client.get_playlist(playlist_id, limit=None)
+        else:
+            match = _find_ytmusic_result(
+                client,
+                query,
+                "albums",
+                "title",
+                browse_id=browse_id,
+            )
+            if not match or not match.get("browseId"):
+                return render_template(
+                    "yt_detail.html",
+                    page_title=query,
+                    api_prefix=url_for("youtube.index").rstrip("/"),
+                    detail_error=f"No YT Music album found for {query}.",
+                ), 404
+            album = client.get_album(match["browseId"])
     except (YTMusicError, requests.RequestException) as error:
-        logger.warning("Could not load YT Music album %s: %s", query, error)
+        logger.warning("Could not load YT Music collection %s: %s", query, error)
         return render_template(
             "yt_detail.html",
             page_title=query,
             api_prefix=url_for("youtube.index").rstrip("/"),
-            detail_error="Could not load this album from YT Music.",
+            detail_error="Could not load this playlist or album from YT Music.",
         ), 502
 
     album_title = album.get("title") or query
@@ -759,6 +766,14 @@ def album_detail(name):
         if track:
             tracks.append(track)
     artists = album.get("artists") or []
+    author = album.get("author") or {}
+    subtitle = (
+        " · ".join(value for value in ("Playlist", author.get("name", "")) if value)
+        if playlist_id else
+        " • ".join(
+            value for value in (album.get("year", ""), album.get("type", "")) if value
+        )
+    )
     return render_template(
         "yt_detail.html",
         page_title=album_title,
@@ -767,16 +782,11 @@ def album_detail(name):
         detail={
             "name": album_title,
             "thumbnail": _ytmusic_thumbnail(album),
-            "subtitle": " • ".join(
-                value for value in (
-                    album.get("year", ""),
-                    album.get("type", ""),
-                ) if value
-            ),
+            "subtitle": subtitle,
             "count": f"{album.get('trackCount', len(tracks))} tracks",
         },
         album_tracks=tracks,
-        album_artists=artists,
+        album_artists=artists if not playlist_id else [],
     )
 
 
@@ -1028,6 +1038,61 @@ def search():
         })
 
     return jsonify(results)
+
+
+@youtube_bp.route("/search/more", methods=["POST"])
+def search_more():
+    data = request.get_json(silent=True) or request.form
+    query = data.get("query")
+    page_token = data.get("pageToken") or ""
+    if not isinstance(query, str) or not isinstance(page_token, str):
+        return jsonify({"error": "query and pageToken must be strings"}), 400
+    query = query.strip()
+    page_token = page_token.strip()
+    if not query:
+        return jsonify({"error": "query required"}), 400
+
+    response_data, status_code = YTService.get_youtube_data_api_search_results(
+        query,
+        max_results=12,
+        page_token=page_token or None,
+    )
+    if status_code != 200:
+        return jsonify(response_data or {"error": "Lookup failed"}), status_code
+
+    results = []
+    for item in response_data.get("items", []):
+        video_id = (item.get("id") or {}).get("videoId")
+        snippet = item.get("snippet") or {}
+        title = snippet.get("title")
+        if not video_id or not title:
+            continue
+
+        thumbnails = snippet.get("thumbnails") or {}
+        thumbnail = next(
+            (
+                thumbnails.get(size, {}).get("url")
+                for size in ("high", "medium", "default")
+                if thumbnails.get(size, {}).get("url")
+            ),
+            f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg",
+        )
+        results.append({
+            "kind": "video",
+            "title": title,
+            "thumbnail": thumbnail,
+            "videoId": video_id,
+            "channel": snippet.get("channelTitle", ""),
+            "resultType": "video",
+            "category": "Videos",
+        })
+
+    return jsonify({
+        "results": results,
+        "nextPageToken": response_data.get("nextPageToken"),
+    })
+
+
 @youtube_bp.route("/auto_pick", methods=["POST"])
 def auto_pick():
     query = request.form.get("query")

@@ -1355,6 +1355,36 @@ body.center-player-page .main.shift {
   transform: translateY(0);
 }
 
+.show-more-results {
+  display: block;
+  margin: -20px 0 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--spotify-green);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.show-more-results[hidden] {
+  display: none;
+}
+
+.show-more-results:hover {
+  text-decoration: underline;
+}
+
+.show-more-results:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.show-more-results:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
 /* ==========================================================================
    5. GRIDS & CARDS (Songs / Files)
    ========================================================================== */
@@ -1571,6 +1601,16 @@ body.center-player-page .main.shift {
 
 .song-card-meta a:hover {
   color: #fff;
+  text-decoration: underline;
+}
+
+.playlist-result-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.playlist-result-link:hover p {
   text-decoration: underline;
 }
 
@@ -2115,6 +2155,13 @@ body.center-player-page .main.shift {
 
 .playlist-btn:hover {
   filter: brightness(1.08);
+}
+
+.playlist-open-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 /* ==========================================================================
