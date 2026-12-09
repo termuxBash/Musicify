@@ -365,7 +365,13 @@ class YTService:
                 exc_info=True,
             )
 
-        fields_filter = "items(id/videoId,snippet(title,thumbnails/high/url,channelTitle))"
+        return YTService.get_youtube_data_api_search_results(query, max_results)
+
+    def get_youtube_data_api_search_results(query, max_results=12, page_token=None):
+        """Search YouTube directly, bypassing YT Music, with optional pagination."""
+        fields_filter = (
+            "nextPageToken,items(id/videoId,snippet(title,thumbnails/high/url,channelTitle))"
+        )
         url = "https://www.googleapis.com/youtube/v3/search"
         
         for idx, api_key in enumerate(YOUTUBE_API_KEYS):
@@ -388,6 +394,8 @@ class YTService:
                 "fields": fields_filter,
                 "key": cleaned_key # Use the cleaned key
             }
+            if page_token:
+                params["pageToken"] = page_token
             
             try:
                 response = requests.get(url, params=params, timeout=10)

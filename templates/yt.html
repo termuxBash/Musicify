@@ -18,6 +18,9 @@
             <button type="submit">🔍</button>
             <button type="button" class="auto-pick-btn" id="autoPickBtn" title="Auto-pick and queue">✨️</button>
         </form>
+        <button type="button" class="show-more-results" id="showMoreResults" hidden>
+            Show more results
+        </button>
         <div class="results-grid yt-results" id="results"></div>
     </div>
 
@@ -46,7 +49,12 @@
     <script>
         const API_PREFIX = "{{ api_prefix }}";
         const resultsGrid = document.getElementById("results");
+        const showMoreResultsButton = document.getElementById("showMoreResults");
         let currentView = "library";
+        let currentSearchResults = [];
+        let youtubeDataResults = [];
+        let currentSearchQuery = "";
+        let nextYoutubePageToken = null;
         let libraryData;
         let libraryError;
         const libraryReady = fetch(API_PREFIX + "/library")
@@ -382,6 +390,10 @@
         }
 
         function playlistCardMarkup(playlist) {
+            const playlistId = playlist.playlistId || playlist.browseId;
+            const detailUrl = API_PREFIX + "/album/" +
+                encodeURIComponent(playlist.title || "Playlist") +
+                (playlistId ? "?playlistId=" + encodeURIComponent(playlistId) : "");
             const payload = inlineJson({
                 kind: "playlist",
                 title: playlist.title,
@@ -391,17 +403,23 @@
             const isTopResult = String(playlist.category || "").toLowerCase().startsWith("top result");
             return `
                 <article class="song-card">
-                    <div class="song-card-art">
-                        <img src="${escapeHtml(playlist.thumbnail || "")}" alt="" loading="lazy">
-                        ${isTopResult
-                            ? '<span class="song-card-top-result-badge">Top result</span>'
-                            : ""}
-                    </div>
-                    <p>${escapeHtml(playlist.title || "")}</p>
+                    <a class="playlist-result-link" href="${escapeHtml(detailUrl)}">
+                        <div class="song-card-art">
+                            <img src="${escapeHtml(playlist.thumbnail || "")}" alt="" loading="lazy">
+                            ${isTopResult
+                                ? '<span class="song-card-top-result-badge">Top result</span>'
+                                : ""}
+                        </div>
+                        <p>${escapeHtml(playlist.title || "")}</p>
+                    </a>
                     <div class="card-actions">
                         <button class="queue-icon-btn" onclick='addToQueue(${payload}, this)' title="Queue playlist">
                             ${queueButtonSvg()}
                         </button>
+                        <a class="playlist-btn playlist-open-btn" href="${escapeHtml(detailUrl)}"
+                            aria-label="Open playlist ${escapeHtml(playlist.title || "")}">
+                            Open
+                        </a>
                     </div>
                 </article>`;
         }
@@ -455,7 +473,7 @@
                 </section>`;
         }
 
-        function renderSearchResults(results) {
+        function renderSearchResults(results, additionalYoutubeResults = []) {
             const distinctResults = new Map();
             results.forEach((result) => {
                 const key = resultKey(result);
@@ -489,6 +507,12 @@
             );
             const other = remaining.filter((result) => !categorizedKeys.has(resultKey(result)));
             return [
+                renderSearchSection(
+                    "More from YouTube",
+                    additionalYoutubeResults,
+                    songCardMarkup,
+                    "search-result-grid"
+                ),
                 renderSearchSection("Songs", songs, songCardMarkup, "search-result-grid"),
                 renderSearchSection("Albums", albums, entityCircleMarkup, "search-circle-row"),
                 renderSearchSection("Videos", videos, songCardMarkup, "search-result-grid"),
@@ -589,6 +613,11 @@
         searchForm.onsubmit = async (e) => {
             e.preventDefault();
             currentView = "search";
+            currentSearchQuery = searchForm.querySelector("input[name='query']").value.trim();
+            currentSearchResults = [];
+            youtubeDataResults = [];
+            nextYoutubePageToken = null;
+            showMoreResultsButton.hidden = true;
             resultsGrid.innerHTML = "Searching...";
             const res = await fetch(API_PREFIX + "/search", { method: "POST", body: new FormData(e.target) });
             const songs = await res.json();
@@ -601,11 +630,62 @@
                 await renderLibrary("No results found.");
                 return;
             }
-            resultsGrid.innerHTML = renderSearchResults(songs);
+            currentSearchResults = songs;
+            resultsGrid.innerHTML = renderSearchResults(currentSearchResults);
+            showMoreResultsButton.hidden = false;
         }
         if (searchForm.querySelector("input[name='query']").value.trim()) {
             searchForm.requestSubmit();
         }
+
+        showMoreResultsButton.onclick = async () => {
+            if (
+                !currentSearchQuery ||
+                (!nextYoutubePageToken && youtubeDataResults.length > 0)
+            ) return;
+
+            const previousLabel = showMoreResultsButton.textContent.trim();
+            showMoreResultsButton.disabled = true;
+            showMoreResultsButton.textContent = "Loading...";
+            try {
+                const response = await fetch(API_PREFIX + "/search/more", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        query: currentSearchQuery,
+                        pageToken: nextYoutubePageToken
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    showPopup(data.error || "Could not load more results.");
+                    return;
+                }
+
+                const existingKeys = new Set(
+                    [...currentSearchResults, ...youtubeDataResults].map(resultKey)
+                );
+                const newResults = [];
+                (data.results || []).forEach((result) => {
+                    const key = resultKey(result);
+                    if (existingKeys.has(key)) return;
+                    existingKeys.add(key);
+                    newResults.push(result);
+                });
+                youtubeDataResults = [...newResults, ...youtubeDataResults];
+                nextYoutubePageToken = data.nextPageToken || null;
+                resultsGrid.innerHTML = renderSearchResults(
+                    currentSearchResults,
+                    youtubeDataResults
+                );
+                showMoreResultsButton.hidden = !nextYoutubePageToken;
+            } catch (error) {
+                showPopup("Could not contact YouTube to load more results.");
+            } finally {
+                showMoreResultsButton.disabled = false;
+                showMoreResultsButton.textContent = previousLabel;
+            }
+        };
 
         async function autoPickSong(btn) {
             const form = document.getElementById("searchForm");

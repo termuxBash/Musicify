@@ -185,6 +185,62 @@ def test_album_detail_shows_clickable_tracks(tmp_path, monkeypatch):
     assert b"/youtube/artist/ABBA" in response.data
 
 
+def test_playlist_detail_uses_album_track_view_and_loads_all_tracks(monkeypatch):
+    class FakeYTMusic:
+        def get_playlist(self, playlist_id, limit):
+            assert playlist_id == "PL1234567890"
+            assert limit is None
+            return {
+                "title": "Road Trip",
+                "author": {"name": "Musicify"},
+                "trackCount": 2,
+                "thumbnails": [{"url": "https://example.test/playlist.jpg"}],
+                "tracks": [
+                    {"videoId": "ZYXWVUTSRQP", "title": "First Song", "duration": "3:10"},
+                    {"videoId": "PQRSTUVWXYZ", "title": "Second Song", "duration": "4:20"},
+                ],
+            }
+
+    monkeypatch.setattr(routes, "YTMusic", FakeYTMusic)
+    app = Flask(__name__, template_folder="../templates")
+    app.player = SimpleNamespace()
+    app.register_blueprint(local_bp, url_prefix="/local")
+    app.register_blueprint(radio_bp, url_prefix="/radio")
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    app.add_url_rule("/favicon.svg", endpoint="favicon", view_func=lambda: "")
+    app.add_url_rule(
+        "/icons/<icon_name>.svg",
+        endpoint="icon_asset",
+        view_func=lambda icon_name: "",
+    )
+    response = app.test_client().get(
+        "/youtube/album/Road%20Trip?playlistId=PL1234567890"
+    )
+
+    assert response.status_code == 200
+    assert b"<title>Road Trip - Musicify Pro</title>" in response.data
+    assert b"Playlist \xc2\xb7 Musicify" in response.data
+    assert b'id="playAlbumButton"' in response.data
+    assert b"First Song" in response.data
+    assert b"Second Song" in response.data
+    assert b"4:20" in response.data
+
+
+def test_playlist_detail_rejects_invalid_playlist_id(monkeypatch):
+    def unexpected_ytmusic():
+        raise AssertionError("YT Music should not be called")
+
+    monkeypatch.setattr(routes, "YTMusic", unexpected_ytmusic)
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+    response = app.test_client().get(
+        "/youtube/album/Road%20Trip?playlistId=invalid"
+    )
+
+    assert response.status_code == 400
+
+
 def test_artist_metadata_proxies_deezer_results(monkeypatch):
     artist_response = Mock()
     artist_response.json.return_value = {
@@ -430,6 +486,85 @@ def test_search_uses_youtube_api_when_ytmusic_fails(monkeypatch):
 
     assert status == 200
     assert result["items"][0]["snippet"]["title"] == "Fallback song"
+
+
+def test_search_more_uses_youtube_api_page_and_maps_results(monkeypatch):
+    calls = []
+
+    def search_youtube(query, max_results, page_token):
+        calls.append((query, max_results, page_token))
+        return {
+            "items": [{
+                "id": {"videoId": "abcdefghijk"},
+                "snippet": {
+                    "title": "More song",
+                    "thumbnails": {"high": {"url": "/more.jpg"}},
+                    "channelTitle": "Artist",
+                },
+            }],
+            "nextPageToken": "next-page",
+        }, 200
+
+    monkeypatch.setattr(
+        routes.YTService,
+        "get_youtube_data_api_search_results",
+        staticmethod(search_youtube),
+    )
+    app = Flask(__name__)
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+    response = app.test_client().post(
+        "/youtube/search/more",
+        json={"query": "More song", "pageToken": "current-page"},
+    )
+
+    assert response.status_code == 200
+    assert calls == [("More song", 12, "current-page")]
+    assert response.json == {
+        "results": [{
+            "kind": "video",
+            "title": "More song",
+            "thumbnail": "/more.jpg",
+            "videoId": "abcdefghijk",
+            "channel": "Artist",
+            "resultType": "video",
+            "category": "Videos",
+        }],
+        "nextPageToken": "next-page",
+    }
+
+
+def test_youtube_data_api_search_bypasses_ytmusic_and_uses_page_token(monkeypatch):
+    class UnexpectedYTMusic:
+        def search(self, query):
+            raise AssertionError("This search must bypass YT Music.")
+
+    class FakeResponse:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json():
+            return {"items": [], "nextPageToken": "next-page"}
+
+    monkeypatch.setattr(yt_service, "YTMusic", UnexpectedYTMusic)
+    monkeypatch.setattr(yt_service, "YOUTUBE_API_KEYS", ["api-key"])
+    calls = []
+
+    def get(*args, **kwargs):
+        calls.append((args, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(yt_service.requests, "get", get)
+
+    result, status = yt_service.YTService.get_youtube_data_api_search_results(
+        "More song",
+        page_token="current-page",
+    )
+
+    assert status == 200
+    assert result["nextPageToken"] == "next-page"
+    assert calls[0][1]["params"]["pageToken"] == "current-page"
 
 
 def test_auto_pick_ignores_non_video_search_categories(monkeypatch):
