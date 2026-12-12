@@ -406,6 +406,12 @@ include "_head.html" %}
     flex-shrink: 0;
   }
 
+  .song-thumb.vector-thumbnail {
+    object-fit: contain;
+    padding: 5px;
+    box-sizing: border-box;
+  }
+
   /* Thinner listens column */
   .col-listens {
     width: 60px !important;
@@ -700,7 +706,7 @@ include "_head.html" %}
             <td class="col-thumb">
               <div class="thumb-wrap status-indicator" onclick="queueRowSong({{ r.id }}, this)" title="Queue song">
                 <img class="song-thumb" src="https://i.ytimg.com/vi/{{ r.song_id }}/default.jpg" alt=""
-                  loading="lazy" />
+                  loading="lazy" data-music-fallback="true" />
                 <div class="thumb-overlay">
                   <!-- Play icon -->
                   <svg class="play-icon" width="20" height="20" viewBox="0 0 24 24" fill="white"
@@ -1300,7 +1306,10 @@ include "_head.html" %}
                 encodeURIComponent(songId);
             const thumb = tr.querySelector(".song-thumb");
             if (thumb)
-              thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(songId)}/default.jpg`;
+              setThumbnailWithFallback(
+                thumb,
+                `https://i.ytimg.com/vi/${encodeURIComponent(songId)}/default.jpg`,
+              );
             tr.setAttribute(
               "data-search",
               `${songName.toLowerCase()} ${songId.toLowerCase()}`,
@@ -1357,7 +1366,10 @@ include "_head.html" %}
               "https://www.youtube.com/watch?v=" + encodeURIComponent(songId);
           const saveThumb = tr.querySelector(".song-thumb");
           if (saveThumb)
-            saveThumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(songId)}/default.jpg`;
+            setThumbnailWithFallback(
+              saveThumb,
+              `https://i.ytimg.com/vi/${encodeURIComponent(songId)}/default.jpg`,
+            );
           const nameText = tr.querySelector(".song-name-text");
           if (nameText) nameText.textContent = songName;
           const container = tr.querySelector(".song-container");

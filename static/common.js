@@ -60,31 +60,108 @@ if (document.readyState === "loading") {
   addAttributionBadge();
 }
 
+const DEFAULT_MUSIC_ICON_URL = "/icons/music-note.svg";
+
+function isVectorThumbnailSource(source) {
+  return (
+    /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source)
+  );
+}
+
+function applyMusicIconFallback(img) {
+  if (!img || img.dataset.fallbackApplied === "1") return;
+  img.dataset.fallbackApplied = "1";
+  if (img.getAttribute("src") !== DEFAULT_MUSIC_ICON_URL) {
+    img.src = DEFAULT_MUSIC_ICON_URL;
+  }
+  img.classList.add("vector-thumbnail");
+}
+
+function setThumbnailWithFallback(img, source, options = {}) {
+  if (!img) return;
+  const fallback = options.fallback || DEFAULT_MUSIC_ICON_URL;
+  const nextSource = source || fallback;
+  delete img.dataset.fallbackApplied;
+  img.dataset.requestedSrc = nextSource;
+  if (img.getAttribute("src") !== nextSource) {
+    img.src = nextSource;
+  }
+  img.classList.toggle("vector-thumbnail", isVectorThumbnailSource(nextSource));
+  if (options.musicFallback !== false) {
+    img.dataset.musicFallback = "true";
+  }
+}
+
+document.addEventListener(
+  "error",
+  (event) => {
+    const target = event.target;
+    if (
+      target instanceof HTMLImageElement &&
+      target.dataset.musicFallback === "true"
+    ) {
+      applyMusicIconFallback(target);
+    }
+  },
+  true,
+);
+
+function checkBrokenMusicThumbnails() {
+  document
+    .querySelectorAll('img[data-music-fallback="true"]')
+    .forEach((img) => {
+      const rawSrc = img.getAttribute("src");
+      if (!rawSrc || (img.complete && img.naturalWidth === 0)) {
+        applyMusicIconFallback(img);
+      }
+    });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", checkBrokenMusicThumbnails, {
+    once: true,
+  });
+} else {
+  checkBrokenMusicThumbnails();
+}
+
 function setPlayingThumbnail(source) {
   const thumbnail = document.getElementById("playing-thumb");
   if (!thumbnail) return;
 
-  if (thumbnail.getAttribute("src") !== source) {
-    thumbnail.src = source;
+  const isSpeaker = source === "/icons/speaker.svg";
+  if (thumbnail.dataset.requestedSrc !== source) {
+    thumbnail.dataset.requestedSrc = source;
+    delete thumbnail.dataset.fallbackApplied;
+    if (thumbnail.getAttribute("src") !== source) {
+      thumbnail.src = source;
+    }
+    thumbnail.classList.toggle(
+      "vector-thumbnail",
+      isVectorThumbnailSource(source),
+    );
   }
-  thumbnail.classList.toggle(
-    "vector-thumbnail",
-    /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source),
-  );
+  thumbnail.dataset.musicFallback = isSpeaker ? "false" : "true";
 }
 
 function setExpandedThumbnail(source) {
   const thumbnail = document.getElementById("nowPlayingModalThumb");
   if (!thumbnail) return;
 
-  if (thumbnail.getAttribute("src") !== source) {
-    thumbnail.src = source;
+  const isSpeaker = source === "/icons/speaker.svg";
+  if (thumbnail.dataset.requestedSrc !== source) {
+    thumbnail.dataset.requestedSrc = source;
+    delete thumbnail.dataset.fallbackApplied;
+    if (thumbnail.getAttribute("src") !== source) {
+      thumbnail.src = source;
+    }
+    thumbnail.classList.toggle(
+      "vector-thumbnail",
+      isVectorThumbnailSource(source),
+    );
   }
-  thumbnail.classList.toggle(
-    "vector-thumbnail",
-    /^data:image\/svg\+xml/i.test(source) || /\.svg(?:$|[?#])/i.test(source),
-  );
-  thumbnail.classList.toggle("no-thumbnail", source === "/icons/speaker.svg");
+  thumbnail.dataset.musicFallback = isSpeaker ? "false" : "true";
+  thumbnail.classList.toggle("no-thumbnail", isSpeaker);
 }
 
 function queueButtonSvg() {
@@ -2279,7 +2356,7 @@ async function updateStats() {
             dragHandle.addEventListener("keydown", keyboardReorderQueue);
 
             const thumbnail = document.createElement("img");
-            thumbnail.src = song.thumbnail || "";
+            setThumbnailWithFallback(thumbnail, song.thumbnail);
             thumbnail.alt = "Thumbnail";
 
             const title = document.createElement("p");

@@ -134,8 +134,11 @@
                     playButton.setAttribute("aria-label", "Play " + song.title);
                     const thumbnail = document.createElement("img");
                     thumbnail.className = "library-track-thumbnail";
-                    thumbnail.src = "https://i.ytimg.com/vi/" +
-                        encodeURIComponent(song.videoId) + "/default.jpg";
+                    setThumbnailWithFallback(
+                        thumbnail,
+                        "https://i.ytimg.com/vi/" +
+                            encodeURIComponent(song.videoId) + "/default.jpg"
+                    );
                     thumbnail.alt = "";
                     thumbnail.loading = "lazy";
                     playButton.appendChild(thumbnail);
@@ -370,7 +373,7 @@
                     <div class="library-track-swipe-content search-song-swipe-content">
                         <div class="song-card">
                             <div class="song-card-art">
-                                <img src="${escapeHtml(song.thumbnail || "")}" alt="" loading="lazy">
+                                <img class="${song.thumbnail ? "" : "vector-thumbnail"}" src="${escapeHtml(song.thumbnail || DEFAULT_MUSIC_ICON_URL)}" alt="" loading="lazy" data-music-fallback="true">
                                 <div class="song-card-art-badges">${songThumbnailBadges(song)}</div>
                             </div>
                             <p>${escapeHtml(song.title || "")}</p>
@@ -757,10 +760,11 @@
                     return;
                 }
 
+                const autoPickThumb = data.song.thumbnail || DEFAULT_MUSIC_ICON_URL;
                 resultsGrid.innerHTML = `
             <div class="song-card">
-                <img src="${data.song.thumbnail}">
-                <p>${data.song.title}</p>
+                <img class="${data.song.thumbnail ? "" : "vector-thumbnail"}" src="${escapeHtml(autoPickThumb)}" alt="" data-music-fallback="true">
+                <p>${escapeHtml(data.song.title || "")}</p>
                 <div class="card-actions">
                     <button class="queue-icon-btn status-indicator status-done" disabled title="Queued">
                         ${queueButtonSvg()}

@@ -336,6 +336,14 @@ nav {
   border-radius: 4px;
 }
 
+.queue-item img.vector-thumbnail {
+  height: 40px;
+  object-fit: contain;
+  padding: 6px;
+  background: #222;
+  box-sizing: border-box;
+}
+
 .queue-item .queue-precache-status {
   width: 16px;
   height: 16px;
@@ -1512,6 +1520,13 @@ body.center-player-page .main.shift {
   object-fit: cover;
 }
 
+.song-card img.vector-thumbnail {
+  object-fit: contain;
+  padding: 22%;
+  background: #222;
+  box-sizing: border-box;
+}
+
 .song-card-art {
   position: relative;
 }
@@ -1864,6 +1879,13 @@ body.center-player-page .main.shift {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.library-track-thumbnail.vector-thumbnail {
+  object-fit: contain;
+  padding: 6px;
+  background: #222;
+  box-sizing: border-box;
 }
 
 .library-play-overlay {
