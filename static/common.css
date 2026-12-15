@@ -1660,6 +1660,10 @@ body.center-player-page .main.shift {
   min-width: 0;
 }
 
+.library-art-link {
+  flex: 0 0 64px;
+}
+
 .library-art {
   flex: 0 0 64px;
   width: 64px;
