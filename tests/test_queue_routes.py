@@ -65,6 +65,7 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
             "videoId": "video-123",
             "url": "https://googlevideo.example/secret-stream",
             "source_url": "https://youtube.example/watch?v=video-123",
+            "video_url": "https://googlevideo.example/queued-video",
             "stream_headers": {"User-Agent": "secret-agent"},
             "cache_path": "/private/cache/song.m4a",
             "_precache_status": "ready",
@@ -75,6 +76,7 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
             "videoId": "video-456",
             "url": "https://googlevideo.example/current-secret",
             "source_url": "https://youtube.example/watch?v=video-456",
+            "video_url": "https://googlevideo.example/current-video",
             "stream_headers": {"Referer": "https://youtube.example/"},
             "cache_path": "/private/cache/current.m4a",
         },
@@ -116,6 +118,7 @@ def test_stats_only_returns_public_queue_and_now_playing_metadata(monkeypatch):
         "title": "Current song",
         "thumbnail": "https://example.com/current.jpg",
         "videoId": "video-456",
+        "video_url": "https://googlevideo.example/current-video",
     }
     stats_hash = response.json["stats_hash"]
 

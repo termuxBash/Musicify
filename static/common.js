@@ -859,6 +859,90 @@ function openNowPlaying() {
   setupNowPlayingSwipe();
 }
 
+let nowPlayingVideoUrl = "";
+let currentNowPlayingTrackKey = "";
+let currentPlaybackElapsed = 0;
+let nowPlayingVideoRequest = 0;
+
+function seekVideoToPlaybackPosition(video, elapsed) {
+  const duration = video.duration;
+  if (
+    !Number.isFinite(elapsed) ||
+    elapsed <= 0 ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  ) {
+    return;
+  }
+
+  try {
+    video.currentTime = Math.min(elapsed, Math.max(0, duration - 0.1));
+  } catch (error) {
+    console.debug("Could not seek video to the current playback position:", error);
+  }
+}
+
+function playNowPlayingVideo() {
+  const video = document.getElementById("nowPlayingModalVideo");
+  const popover = document.getElementById("nowPlayingVideoPopover");
+  const thumbButton = document.getElementById("nowPlayingModalThumbButton");
+  if (!video || !popover || !thumbButton || !nowPlayingVideoUrl) return;
+
+  const requestId = ++nowPlayingVideoRequest;
+  const elapsedAtClick = currentPlaybackElapsed;
+  video.src = nowPlayingVideoUrl;
+  if (elapsedAtClick > 0) {
+    video.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (requestId === nowPlayingVideoRequest) {
+          seekVideoToPlaybackPosition(video, elapsedAtClick);
+        }
+      },
+      { once: true },
+    );
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      seekVideoToPlaybackPosition(video, elapsedAtClick);
+    }
+  }
+  if (typeof popover.showPopover === "function") {
+    if (!popover.matches(":popover-open")) popover.showPopover();
+  } else {
+    document.body.appendChild(popover);
+    popover.classList.add("is-open");
+  }
+  video.play().catch((error) => {
+    console.error("Could not play the current track video:", error);
+    showPopup("Could not play this video.");
+  });
+}
+
+function closeNowPlayingVideo() {
+  const video = document.getElementById("nowPlayingModalVideo");
+  const popover = document.getElementById("nowPlayingVideoPopover");
+  nowPlayingVideoRequest += 1;
+  video?.pause();
+  video?.removeAttribute("src");
+  video?.load();
+  if (popover) {
+    if (
+      typeof popover.hidePopover === "function" &&
+      popover.matches(":popover-open")
+    ) {
+      popover.hidePopover();
+    }
+    popover.classList.remove("is-open");
+  }
+}
+
+function isNowPlayingVideoOpen() {
+  const popover = document.getElementById("nowPlayingVideoPopover");
+  if (!popover) return false;
+  return typeof popover.hidePopover === "function"
+    ? popover.matches(":popover-open")
+    : popover.classList.contains("is-open");
+}
+
 function updateLyricsActionState(lyrics, nowPlaying, showLyrics) {
   const actions = document.getElementById("nowPlayingLyricsActions");
   const deleteButton = actions?.querySelector(".lyrics-delete-button");
@@ -980,6 +1064,7 @@ async function searchLyrics(event) {
 }
 
 function closeNowPlaying() {
+  closeNowPlayingVideo();
   document.getElementById("nowPlayingModal")?.classList.remove("open");
   document.body.classList.remove("now-playing-modal-open");
   stopSystemMonitorClock();
@@ -1375,7 +1460,14 @@ function renderLyricText(element, text) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeNowPlaying();
+  if (event.key === "Escape") {
+    if (isNowPlayingVideoOpen()) {
+      closeNowPlayingVideo();
+      event.stopPropagation();
+      return;
+    }
+    closeNowPlaying();
+  }
 });
 
 async function skipTrack() {
@@ -2089,6 +2181,8 @@ async function updateStats() {
     const data = { ...responseData, ...cachedStatsState };
 
     const elapsed = typeof data.playback_elapsed === "number" ? data.playback_elapsed : null;
+    currentPlaybackElapsed =
+      elapsed !== null && Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
     const duration = typeof data.current_duration === "number" ? data.current_duration : null;
     const remaining =
       typeof data.playback_remaining === "number"
@@ -2203,10 +2297,28 @@ async function updateStats() {
     );
     const modalStatusEl = document.getElementById("nowPlayingModalStatus");
     const modalLyricsEl = document.getElementById("nowPlayingModalLyrics");
+    const modalThumbButton = document.getElementById(
+      "nowPlayingModalThumbButton",
+    );
     const defaultSpeakerThumb = "/icons/speaker.svg";
 
     if (data.now_playing) {
       const title = data.now_playing.title || "Unknown track";
+      const videoKey = data.now_playing.videoId || title;
+      if (
+        currentNowPlayingTrackKey &&
+        currentNowPlayingTrackKey !== videoKey
+      ) {
+        closeNowPlayingVideo();
+      }
+      currentNowPlayingTrackKey = videoKey;
+      nowPlayingVideoUrl = data.now_playing.video_url || "";
+      if (modalThumbButton) {
+        modalThumbButton.disabled = !nowPlayingVideoUrl;
+        modalThumbButton.title = nowPlayingVideoUrl
+          ? "Play current track video"
+          : "Video is not available yet";
+      }
       const thumbnail = data.now_playing.thumbnail || "/icons/music-note.svg";
       const modalThumbnail =
         data.now_playing.thumbnail || "/icons/music-note.svg";
@@ -2254,6 +2366,10 @@ async function updateStats() {
         modalStatusEl.textContent = playbackStatus;
       }
     } else {
+      nowPlayingVideoUrl = "";
+      currentNowPlayingTrackKey = "";
+      closeNowPlayingVideo();
+      if (modalThumbButton) modalThumbButton.disabled = true;
       if (titleTextEl && titleTextEl.textContent !== "Ready to stream") {
         titleTextEl.textContent = "Ready to stream";
       }

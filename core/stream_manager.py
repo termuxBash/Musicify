@@ -203,7 +203,9 @@ class QueuePlayer:
             or ""
         )
 
-    def _mark_precache_status(self, song, status, cache_path=None, duration=None):
+    def _mark_precache_status(
+        self, song, status, cache_path=None, duration=None, video_url=None
+    ):
         identity = self._song_identity(song)
         with self.lock:
             if song.get("_local_override"):
@@ -214,6 +216,8 @@ class QueuePlayer:
                 self._ready_cache[identity] = cache_path
             if isinstance(duration, (int, float)):
                 song["_duration"] = duration
+            if isinstance(video_url, str) and video_url:
+                song["video_url"] = video_url
 
     def _precache_worker(self, song):
         identity = self._song_identity(song)
@@ -228,6 +232,7 @@ class QueuePlayer:
                 "ready",
                 cache_path=cache_path,
                 duration=duration,
+                video_url=result.get("video_url") if isinstance(result, dict) else None,
             )
             logger.info("Precached queue song: %s", song.get("title", "Unknown"))
         except Exception as error:
@@ -467,6 +472,9 @@ class QueuePlayer:
                 if isinstance(precache_result.get("duration"), (int, float)):
                     song["_duration"] = precache_result["duration"]
                     self._current_duration = precache_result["duration"]
+                video_url = precache_result.get("video_url")
+                if isinstance(video_url, str) and video_url:
+                    song["video_url"] = video_url
 
             if self._current_duration is None and hasattr(self.ffmpeg, "get_media_duration"):
                 self._current_duration = self.ffmpeg.get_media_duration(cache_path)
@@ -655,7 +663,7 @@ class QueuePlayer:
                             
                         watch_url = f"https://www.youtube.com/watch?v={resolved['videoId']}"
                         try:
-                            stream_url = YTService.resolve_stream(watch_url)
+                            stream_info = YTService.resolve_stream_info(watch_url)
                         except Exception as resolve_error:
                             if not track.get("videoId"):
                                 raise
@@ -669,10 +677,13 @@ class QueuePlayer:
                                 continue
 
                             watch_url = f"https://www.youtube.com/watch?v={resolved['videoId']}"
-                            stream_url = YTService.resolve_stream(watch_url)
+                            stream_info = YTService.resolve_stream_info(watch_url)
                         
-                        if stream_url:
-                            resolved["url"] = stream_url
+                        if stream_info.get("url"):
+                            resolved["url"] = stream_info["url"]
+                            resolved["source_url"] = watch_url
+                            resolved["stream_headers"] = stream_info.get("http_headers", {})
+                            resolved["video_url"] = stream_info.get("video_url")
                             resolved["record_history"] = not self.incogni_mode
                             resolved.setdefault(
                                 "thumbnail",
@@ -773,6 +784,7 @@ class QueuePlayer:
                         picked["url"] = stream_info["url"]
                         picked["source_url"] = watch_url
                         picked["stream_headers"] = stream_info.get("http_headers", {})
+                        picked["video_url"] = stream_info.get("video_url")
                         picked["record_history"] = song.get("record_history", True)
                         song = picked
                     except Exception as resolve_err:

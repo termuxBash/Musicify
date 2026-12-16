@@ -252,6 +252,10 @@ def test_decoder_falls_back_when_cache_file_is_missing(monkeypatch, tmp_path):
 
 def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
     cached_song = tmp_path / "timestamp-Cached track.webm"
+    monkeypatch.setattr(
+        "services.yt_service.YTService.resolve_combined_stream_info",
+        lambda _url: {"url": "https://rr.example/combined"},
+    )
 
     def fake_run(command, **kwargs):
         cached_song.write_bytes(b"cached")
@@ -277,11 +281,16 @@ def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
 
     assert result["path"] == str(cached_song)
     assert result["duration"] == 200.0
+    assert result["video_url"] == "https://rr.example/combined"
 
 
 def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
     cached_song = tmp_path / "1700000000__abcdefghijk__Cached track.webm"
     cached_song.write_bytes(b"cached")
+    monkeypatch.setattr(
+        "services.yt_service.YTService.resolve_combined_stream_info",
+        lambda _url: {"url": "https://rr.example/combined"},
+    )
     monkeypatch.setattr(
         "services.ffmpeg_service.subprocess.run",
         lambda *args, **kwargs: (_ for _ in ()).throw(
@@ -303,6 +312,25 @@ def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
 
     assert result["path"] == str(cached_song)
     assert result["reused"] is True
+    assert result["video_url"] == "https://rr.example/combined"
+
+
+def test_queue_precache_stores_combined_video_url_on_song():
+    class MockFFmpeg:
+        def precache_song(self, _song):
+            return {
+                "path": "/cache/song.m4a",
+                "duration": 200,
+                "video_url": "https://rr.example/combined",
+            }
+
+    song = {"title": "Queued", "videoId": "abcdefghijk"}
+    player = QueuePlayer(MockFFmpeg())
+
+    player._precache_worker(song)
+
+    assert song["video_url"] == "https://rr.example/combined"
+    assert song["_precache_status"] == "ready"
 
 
 def test_queue_player_marks_failed_precache_and_moves_it_to_bottom(monkeypatch, tmp_path):

@@ -10,6 +10,70 @@ from core import history_db
 from services import yt_service
 
 
+def test_resolve_combined_stream_info_selects_a_muxed_format(monkeypatch):
+    class FakeYoutubeDL:
+        def __init__(self, options):
+            assert options["format"] == "best[acodec!=none][vcodec!=none]"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download):
+            assert url == "https://www.youtube.com/watch?v=abcdefghijk"
+            assert download is False
+            return {
+                "url": "https://rr.example/combined",
+                "http_headers": {"User-Agent": "test-agent"},
+            }
+
+    monkeypatch.setattr(yt_service, "YoutubeDL", FakeYoutubeDL)
+
+    assert yt_service.YTService.resolve_combined_stream_info(
+        "https://www.youtube.com/watch?v=abcdefghijk"
+    ) == {
+        "url": "https://rr.example/combined",
+        "http_headers": {"User-Agent": "test-agent"},
+    }
+
+
+def test_resolve_stream_info_includes_video_url_when_audio_is_resolved(monkeypatch):
+    class FakeYoutubeDL:
+        def __init__(self, options):
+            self.format = options["format"]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, url, download):
+            assert url == "https://www.youtube.com/watch?v=abcdefghijk"
+            assert download is False
+            stream_url = (
+                "https://rr.example/audio"
+                if self.format == "wa[ext=m4a]/ba[ext=m4a]"
+                else "https://rr.example/combined"
+            )
+            return {
+                "url": stream_url,
+                "http_headers": {"User-Agent": "test-agent"},
+            }
+
+    monkeypatch.setattr(yt_service, "YoutubeDL", FakeYoutubeDL)
+
+    assert yt_service.YTService.resolve_stream_info(
+        "https://www.youtube.com/watch?v=abcdefghijk"
+    ) == {
+        "url": "https://rr.example/audio",
+        "http_headers": {"User-Agent": "test-agent"},
+        "video_url": "https://rr.example/combined",
+    }
+
+
 def test_index_renders_requested_search_query():
     app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / "templates"))
     app.player = SimpleNamespace()

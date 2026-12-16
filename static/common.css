@@ -2550,14 +2550,116 @@ body:has(#sidePanel.open) .player-bar {
   line-height: 1;
 }
 
+.now-playing-modal-media {
+  position: relative;
+  width: min(78vw, 420px);
+  margin: 8px auto 16px;
+}
+
+.now-playing-modal-thumb-button {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.now-playing-modal-thumb-button:disabled {
+  cursor: default;
+}
+
 .now-playing-modal-thumb {
   display: block;
-  width: min(78vw, 420px);
+  width: 100%;
   aspect-ratio: 16 / 9;
-  margin: 8px auto 16px;
   border-radius: 12px;
   background: #222;
   object-fit: cover;
+}
+
+.now-playing-modal-play-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border-radius: 50%;
+  background: #000a;
+  color: #fff;
+  font-size: 22px;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.2s ease;
+}
+
+.now-playing-modal-thumb-button:not(:disabled):hover .now-playing-modal-play-icon,
+.now-playing-modal-thumb-button:not(:disabled):focus-visible .now-playing-modal-play-icon {
+  opacity: 1;
+}
+
+.now-playing-video-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #777;
+  border-radius: 50%;
+  background: #000b;
+  color: #fff;
+  cursor: pointer;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.now-playing-video-popover {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: min(94vw, 1280px);
+  max-width: none;
+  height: fit-content;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  transform: translate(-50%, -50%);
+  display: none;
+}
+
+.now-playing-video-popover:popover-open {
+  display: block;
+}
+
+.now-playing-video-popover.is-open {
+  display: block;
+}
+
+.now-playing-video-popover::backdrop {
+  background: #000d;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.now-playing-video-popover video {
+  display: block;
+  width: 100%;
+  max-height: 86vh;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: 0 20px 70px #000b;
 }
 
 .now-playing-modal-thumb.no-thumbnail {
@@ -3276,6 +3378,14 @@ html.is-tv-layout .now-playing-modal-thumb {
   flex-shrink: 0;
   border-radius: 10px;
   object-fit: cover;
+}
+
+html.is-tv-layout .now-playing-modal-media {
+  width: min(100%, 560px);
+}
+
+html.is-tv-layout .now-playing-video-popover {
+  width: min(92vw, 1600px);
 }
 
 html.is-tv-layout .now-playing-modal-status {

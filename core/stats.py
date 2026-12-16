@@ -60,7 +60,7 @@ def _validated_playlist_name(playlist):
     return name
 
 
-def _public_song_info(song, include_radio_url=False):
+def _public_song_info(song, include_radio_url=False, include_video_url=False):
     if not isinstance(song, dict):
         return None
 
@@ -96,6 +96,8 @@ def _public_song_info(song, include_radio_url=False):
 
     if include_radio_url and isinstance(song.get("url"), str):
         public["url"] = song["url"]
+    if include_video_url and isinstance(song.get("video_url"), str):
+        public["video_url"] = song["video_url"]
 
     return public
 
@@ -185,7 +187,11 @@ def stats():
             for song in player_status.get("queue", [])
             if (public_song := _public_song_info(song)) is not None
         ],
-        "now_playing": _public_song_info(current_song, include_radio_url=radio_is_active),
+        "now_playing": _public_song_info(
+            current_song,
+            include_radio_url=radio_is_active,
+            include_video_url=True,
+        ),
         "is_playing": is_playing,
         "autoplay_enabled": player_status.get("autoplay_enabled", False),
         "incogni_mode": current_app.incogni_mode,
