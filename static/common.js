@@ -861,6 +861,7 @@ function openNowPlaying() {
 
 let nowPlayingVideoUrl = "";
 let currentNowPlayingTrackKey = "";
+let nowPlayingVideoTrackKey = "";
 let currentPlaybackElapsed = 0;
 let nowPlayingVideoRequest = 0;
 
@@ -890,6 +891,10 @@ function playNowPlayingVideo() {
 
   const requestId = ++nowPlayingVideoRequest;
   const elapsedAtClick = currentPlaybackElapsed;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  nowPlayingVideoTrackKey = currentNowPlayingTrackKey;
   video.src = nowPlayingVideoUrl;
   if (elapsedAtClick > 0) {
     video.addEventListener(
@@ -912,18 +917,23 @@ function playNowPlayingVideo() {
     popover.classList.add("is-open");
   }
   video.play().catch((error) => {
-    console.error("Could not play the current track video:", error);
+    console.error("Could not play the now-playing video:", error);
     showPopup("Could not play this video.");
   });
 }
 
-function closeNowPlayingVideo() {
+function resetNowPlayingVideoSource() {
   const video = document.getElementById("nowPlayingModalVideo");
-  const popover = document.getElementById("nowPlayingVideoPopover");
   nowPlayingVideoRequest += 1;
   video?.pause();
   video?.removeAttribute("src");
   video?.load();
+  nowPlayingVideoTrackKey = "";
+}
+
+function closeNowPlayingVideo() {
+  const popover = document.getElementById("nowPlayingVideoPopover");
+  resetNowPlayingVideoSource();
   if (popover) {
     if (
       typeof popover.hidePopover === "function" &&
@@ -2305,14 +2315,21 @@ async function updateStats() {
     if (data.now_playing) {
       const title = data.now_playing.title || "Unknown track";
       const videoKey = data.now_playing.videoId || title;
-      if (
-        currentNowPlayingTrackKey &&
-        currentNowPlayingTrackKey !== videoKey
-      ) {
-        closeNowPlayingVideo();
+      const trackChanged =
+        currentNowPlayingTrackKey && currentNowPlayingTrackKey !== videoKey;
+      const videoPopoverOpen = isNowPlayingVideoOpen();
+      if (trackChanged && videoPopoverOpen) {
+        resetNowPlayingVideoSource();
       }
       currentNowPlayingTrackKey = videoKey;
       nowPlayingVideoUrl = data.now_playing.video_url || "";
+      if (
+        videoPopoverOpen &&
+        nowPlayingVideoUrl &&
+        nowPlayingVideoTrackKey !== videoKey
+      ) {
+        playNowPlayingVideo();
+      }
       if (modalThumbButton) {
         modalThumbButton.disabled = !nowPlayingVideoUrl;
         modalThumbButton.title = nowPlayingVideoUrl
