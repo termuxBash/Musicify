@@ -168,6 +168,8 @@
             <div class="library-detail-section-heading">
                 <h2>Songs</h2>
                 <button class="queue-playlist-btn" id="playAlbumButton" type="button"
+                    data-browse-id="{{ collection_browse_id or '' }}"
+                    data-playlist-id="{{ collection_playlist_id or '' }}"
                     {% if not album_tracks %}disabled{% endif %}>
                     Play all
                 </button>
@@ -341,33 +343,62 @@
 
         document.getElementById("playAlbumButton")?.addEventListener("click", async (event) => {
             const button = event.currentTarget;
-            const tracks = [...document.querySelectorAll("#albumTracks .library-track-play")];
-            if (!tracks.length) return;
-
             button.disabled = true;
-            let queuedAll = false;
+            button.textContent = "Queueing...";
             try {
-                for (const [index, trackButton] of tracks.entries()) {
-                    button.textContent = `Queueing ${index + 1}/${tracks.length}`;
-                    const queued = await enqueueSong({
-                        kind: "video",
-                        title: trackButton.dataset.title,
-                        videoId: trackButton.dataset.videoId,
-                        thumbnail: trackButton.dataset.thumbnail
-                    }, trackButton, youtubeEnqueueOptions());
-                    if (!queued) return;
+                const collection = button.dataset.playlistId
+                    ? { playlistId: button.dataset.playlistId }
+                    : { browseId: button.dataset.browseId };
+                const route = window.incogniMode
+                    ? "/enqueue_collection_incognito"
+                    : "/enqueue_collection";
+                const enqueue = () => fetch(window.API_PREFIX + route, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(collection)
+                });
+                let response = await enqueue();
+                if (response.status === 403) {
+                    const data = await response.json();
+                    if (["local", "playlist", "radio"].includes(data.owner)) {
+                        const takeOver = confirm(
+                            `${data.owner} player is currently controlling playback.\n\n` +
+                            "Taking ownership will clear its queue and stop playback.\n\nContinue?"
+                        );
+                        if (!takeOver) return;
+                        const acquire = await fetch(window.API_PREFIX + "/acquire", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ force: true })
+                        });
+                        if (!acquire.ok) {
+                            showPopup("Failed to acquire ownership.");
+                            return;
+                        }
+                        response = await enqueue();
+                    } else {
+                        showPopup(`Playback is controlled by '${data.owner}'.`);
+                        return;
+                    }
                 }
-                queuedAll = true;
-                button.textContent = "Queued all";
-            } finally {
-                const resetButton = () => {
+
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    showPopup(data.error || "Failed to queue collection.");
+                    return;
+                }
+                button.textContent = `Queued ${data.count} songs`;
+                window.setTimeout(() => {
                     button.textContent = "Play all";
                     button.disabled = false;
-                };
-                if (queuedAll) {
-                    window.setTimeout(resetButton, 5000);
-                } else {
-                    resetButton();
+                }, 5000);
+            } catch (error) {
+                console.error("Failed to queue collection:", error);
+                showPopup("Failed to queue collection.");
+            } finally {
+                if (button.textContent === "Queueing...") {
+                    button.textContent = "Play all";
+                    button.disabled = false;
                 }
             }
         });

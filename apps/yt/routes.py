@@ -727,6 +727,7 @@ def album_detail(name):
 
     browse_id = request.args.get("browseId", "").strip()
     playlist_id = request.args.get("playlistId", "").strip()
+    collection_browse_id = ""
     if playlist_id and not _PLAYLIST_ID_RE.fullmatch(playlist_id):
         return "Invalid YouTube playlist ID.", 400
 
@@ -749,6 +750,7 @@ def album_detail(name):
                     api_prefix=url_for("youtube.index").rstrip("/"),
                     detail_error=f"No YT Music album found for {query}.",
                 ), 404
+            collection_browse_id = match["browseId"]
             album = client.get_album(match["browseId"])
     except (YTMusicError, requests.RequestException) as error:
         logger.warning("Could not load YT Music collection %s: %s", query, error)
@@ -787,6 +789,8 @@ def album_detail(name):
         },
         album_tracks=tracks,
         album_artists=artists if not playlist_id else [],
+        collection_browse_id=collection_browse_id,
+        collection_playlist_id=playlist_id,
     )
 
 
@@ -1208,6 +1212,62 @@ def _enqueue_playlist(add_to_history):
     return jsonify({"status": "queued"})
 
 
+def _enqueue_collection(add_to_history):
+    if current_app.playback.owner is None:
+        current_app.playback.acquire("youtube")
+    if current_app.playback.owner != "youtube":
+        return jsonify({
+            "error": "youtube blueprint does not own player",
+            "owner": current_app.playback.owner
+        }), 403
+
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid YouTube collection request"}), 400
+
+    playlist_id = data.get("playlistId", "")
+    browse_id = data.get("browseId", "")
+    if playlist_id:
+        if not isinstance(playlist_id, str) or not _PLAYLIST_ID_RE.fullmatch(playlist_id):
+            return jsonify({"error": "Invalid YouTube playlist ID"}), 400
+    elif not isinstance(browse_id, str) or not _YT_MUSIC_BROWSE_ID_RE.fullmatch(browse_id):
+        return jsonify({"error": "Invalid YT Music album ID"}), 400
+
+    try:
+        client = YTMusic()
+        collection = (
+            client.get_playlist(playlist_id, limit=None)
+            if playlist_id
+            else client.get_album(browse_id)
+        )
+        songs = []
+        for item in collection.get("tracks") or []:
+            track = _ytmusic_track(item)
+            if not track:
+                continue
+            video_id = track["videoId"]
+            songs.append({
+                "title": track["title"],
+                "thumbnail": track["thumbnail"],
+                "url": None,
+                "source_url": f"https://www.youtube.com/watch?v={video_id}",
+                "videoId": video_id,
+                "record_history": add_to_history,
+            })
+        if not songs:
+            return jsonify({"error": "This collection contains no playable tracks"}), 422
+        if not current_app.playback.enqueue_many("youtube", songs):
+            return jsonify({
+                "error": "youtube blueprint does not own player",
+                "owner": current_app.playback.owner
+            }), 403
+    except (YTMusicError, requests.RequestException) as error:
+        logger.warning("Could not load YT Music collection for queueing: %s", error)
+        return jsonify({"error": "Could not load this playlist or album from YT Music"}), 422
+
+    return jsonify({"status": "queued", "count": len(songs)})
+
+
 @youtube_bp.route("/enqueue", methods=["POST"])
 def enqueue():
     return _enqueue_song(add_to_history=True)
@@ -1233,3 +1293,13 @@ def enqueue_playlist():
 @youtube_bp.route("/enqueue_playlist_incognito", methods=["POST"])
 def enqueue_playlist_without_history():
     return _enqueue_playlist(add_to_history=False)
+
+
+@youtube_bp.route("/enqueue_collection", methods=["POST"])
+def enqueue_collection():
+    return _enqueue_collection(add_to_history=True)
+
+
+@youtube_bp.route("/enqueue_collection_incognito", methods=["POST"])
+def enqueue_collection_without_history():
+    return _enqueue_collection(add_to_history=False)

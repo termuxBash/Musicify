@@ -243,6 +243,7 @@ def test_album_detail_shows_clickable_tracks(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert b"<title>Arrival - Musicify Pro</title>" in response.data
     assert b'id="playAlbumButton"' in response.data
+    assert b'data-browse-id="MPREb_arrival"' in response.data
     assert b'id="albumTracks"' in response.data
     assert b"Dancing Queen" in response.data
     assert b"3:54" in response.data
@@ -285,6 +286,7 @@ def test_playlist_detail_uses_album_track_view_and_loads_all_tracks(monkeypatch)
     assert b"<title>Road Trip - Musicify Pro</title>" in response.data
     assert b"Playlist \xc2\xb7 Musicify" in response.data
     assert b'id="playAlbumButton"' in response.data
+    assert b'data-playlist-id="PL1234567890"' in response.data
     assert b"First Song" in response.data
     assert b"Second Song" in response.data
     assert b"4:20" in response.data
@@ -739,3 +741,70 @@ def test_enqueue_playlist_respects_playback_owner(monkeypatch):
 
     assert response.status_code == 403
     assert response.json["owner"] == "radio"
+
+
+def test_enqueue_collection_batches_all_playlist_tracks(monkeypatch):
+    class FakeYTMusic:
+        def get_playlist(self, playlist_id, limit):
+            assert playlist_id == "PL1234567890"
+            assert limit is None
+            return {
+                "tracks": [
+                    {"videoId": "ZYXWVUTSRQP", "title": "First Song"},
+                    {"videoId": "PQRSTUVWXYZ", "title": "Second Song"},
+                    {"title": "Unavailable track"},
+                ]
+            }
+
+    playback = SimpleNamespace(
+        owner="youtube",
+        enqueue_many=Mock(return_value=True),
+    )
+    app = Flask(__name__)
+    app.playback = playback
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    monkeypatch.setattr(routes, "YTMusic", FakeYTMusic)
+
+    response = app.test_client().post(
+        "/youtube/enqueue_collection_incognito",
+        json={"playlistId": "PL1234567890"},
+    )
+
+    assert response.status_code == 200
+    assert response.json == {"status": "queued", "count": 2}
+    playback.enqueue_many.assert_called_once_with("youtube", [
+        {
+            "title": "First Song",
+            "thumbnail": "https://img.youtube.com/vi/ZYXWVUTSRQP/hqdefault.jpg",
+            "url": None,
+            "source_url": "https://www.youtube.com/watch?v=ZYXWVUTSRQP",
+            "videoId": "ZYXWVUTSRQP",
+            "record_history": False,
+        },
+        {
+            "title": "Second Song",
+            "thumbnail": "https://img.youtube.com/vi/PQRSTUVWXYZ/hqdefault.jpg",
+            "url": None,
+            "source_url": "https://www.youtube.com/watch?v=PQRSTUVWXYZ",
+            "videoId": "PQRSTUVWXYZ",
+            "record_history": False,
+        },
+    ])
+
+
+def test_enqueue_collection_rejects_invalid_id_before_loading(monkeypatch):
+    app = Flask(__name__)
+    app.playback = SimpleNamespace(owner="youtube", enqueue_many=Mock())
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+    def unexpected_ytmusic():
+        raise AssertionError("YT Music should not be called for an invalid ID")
+
+    monkeypatch.setattr(routes, "YTMusic", unexpected_ytmusic)
+    response = app.test_client().post(
+        "/youtube/enqueue_collection",
+        json={"browseId": "not-an-album"},
+    )
+
+    assert response.status_code == 400
+    app.playback.enqueue_many.assert_not_called()
