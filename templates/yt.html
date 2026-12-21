@@ -57,6 +57,11 @@
         let nextYoutubePageToken = null;
         let libraryData;
         let libraryError;
+        let songOfDayData;
+        let songOfDayError;
+        let songOfDayDate = "{{ song_of_day_date }}";
+        let songOfDayLoading = true;
+        let songOfDayRequestId = 0;
         const libraryReady = fetch(API_PREFIX + "/library")
             .then(async (response) => {
                 const data = await response.json();
@@ -66,6 +71,34 @@
             .catch((error) => {
                 libraryError = error;
             });
+        loadSongOfTheDay();
+
+        async function loadSongOfTheDay() {
+            const requestId = ++songOfDayRequestId;
+            songOfDayLoading = true;
+            songOfDayError = null;
+            songOfDayData = null;
+            if (currentView === "library") renderLibrary();
+
+            const selectedMonthDay = songOfDayDate.slice(5);
+            try {
+                const url = new URL(API_PREFIX + "/song_of_the_day", window.location.origin);
+                url.searchParams.set("month_day", selectedMonthDay);
+                const response = await fetch(url);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Could not load Song of the Day.");
+                if (requestId !== songOfDayRequestId) return;
+                songOfDayData = data;
+            } catch (error) {
+                if (requestId !== songOfDayRequestId) return;
+                songOfDayError = error;
+            } finally {
+                if (requestId === songOfDayRequestId) {
+                    songOfDayLoading = false;
+                    if (currentView === "library") renderLibrary();
+                }
+            }
+        }
 
         function createLibraryPanel(title, entries, type) {
             const panel = document.createElement("section");
@@ -255,6 +288,9 @@
                 error.textContent = libraryError.message;
                 resultsGrid.appendChild(error);
             }
+            resultsGrid.appendChild(
+                createSongOfDayPanel(songOfDayData, songOfDayError, songOfDayLoading)
+            );
             const artists = libraryData?.artists || [];
             const albums = libraryData?.albums || [];
             resultsGrid.append(
@@ -264,6 +300,67 @@
         }
 
         renderLibrary();
+
+        function createSongOfDayPanel(data, error, loading) {
+            const panel = document.createElement("section");
+            panel.className = "library-panel song-of-day-panel";
+            panel.setAttribute("aria-labelledby", "songOfDayHeading");
+
+            const heading = document.createElement("h2");
+            heading.id = "songOfDayHeading";
+            heading.textContent = "Song of the Day";
+            const dateLabel = document.createElement("label");
+            dateLabel.className = "song-of-day-date-label";
+            dateLabel.htmlFor = "songOfDayDate";
+            dateLabel.textContent = "Date";
+            const dateInput = document.createElement("input");
+            dateInput.id = "songOfDayDate";
+            dateInput.className = "song-of-day-date-input";
+            dateInput.type = "date";
+            dateInput.value = songOfDayDate;
+            dateInput.addEventListener("blur", () => {
+                if (!dateInput.value || dateInput.value === songOfDayDate) return;
+                songOfDayDate = dateInput.value;
+                loadSongOfTheDay();
+            });
+            heading.append(dateLabel, dateInput);
+            panel.appendChild(heading);
+
+            const description = document.createElement("p");
+            description.className = "song-of-day-description";
+            if (loading) {
+                description.textContent = "Loading songs for this day...";
+                panel.appendChild(description);
+                return panel;
+            }
+            if (error) {
+                description.textContent = error.message || "Song of the Day is temporarily unavailable.";
+                panel.appendChild(description);
+                return panel;
+            }
+
+            description.textContent = data.personalized
+                ? "Selected to match artists and tags from your listening history."
+                : "Songs released on this day in music history.";
+            panel.appendChild(description);
+
+            const recommendations = data.recommendations || [];
+            if (!recommendations.length) {
+                const empty = document.createElement("p");
+                empty.className = "library-empty";
+                empty.textContent = data.count
+                    ? "No playable recommendations were found for today."
+                    : "No matching releases were found for today.";
+                panel.appendChild(empty);
+                return panel;
+            }
+
+            const cards = document.createElement("div");
+            cards.className = "search-result-grid song-of-day-grid";
+            cards.innerHTML = recommendations.map(songCardMarkup).join("");
+            panel.appendChild(cards);
+            return panel;
+        }
 
         /* SEARCH */
         function escapeHtml(value) {

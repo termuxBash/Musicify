@@ -1635,6 +1635,52 @@ body.center-player-page .main.shift {
   margin-bottom: 12px;
 }
 
+.song-of-day-panel {
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+
+.song-of-day-panel > h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.song-of-day-date-label {
+  color: #aaa;
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+
+.song-of-day-date-input {
+  padding: 6px 10px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: #fff;
+  font: inherit;
+}
+
+.song-of-day-date-input:focus {
+  outline: 1px solid var(--spotify-green);
+}
+
+.song-of-day-description {
+  color: #aaa;
+  font-size: 0.85rem;
+}
+
+.song-of-day-description {
+  margin: 0 0 12px;
+}
+
+.song-of-day-grid {
+  margin-top: 12px;
+}
+
 .library-panel > h2 {
   margin: 0 0 12px;
 }
