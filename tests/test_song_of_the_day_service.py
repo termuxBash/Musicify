@@ -31,6 +31,7 @@ def test_fetch_songs_by_month_day_parses_wikidata_and_writes_json(tmp_path, monk
     def fake_get(url, *, params, headers, timeout):
         assert url == song_of_the_day_service.WDQS_ENDPOINT
         assert "MONTH(?date) = 12 && DAY(?date) = 21" in params["query"]
+        assert "wdt:P175 ?artist" in params["query"]
         assert "LIMIT 7" in params["query"]
         assert headers["Accept"] == "application/sparql-results+json"
         assert timeout == 30
@@ -160,7 +161,7 @@ def test_song_of_the_day_prefers_history_and_returns_playable_recommendations(
     class FakeYTMusic:
         def search(self, query, *, filter, limit):
             assert filter == "songs"
-            assert limit == 5
+            assert limit == 10
             matching_track = next(
                 track for track in bindings if track["songLabel"]["value"] in query
             )
@@ -175,7 +176,7 @@ def test_song_of_the_day_prefers_history_and_returns_playable_recommendations(
                 "Sixth Song": "12345ABCDEF",
             }[matching_title]
             assert filter == "songs"
-            assert limit == 5
+            assert limit == 10
             return [{
                 "videoId": video_id,
                 "title": matching_title,
@@ -239,12 +240,12 @@ def test_song_of_the_day_route_rejects_invalid_month_day(monkeypatch):
     assert response.get_json()["error"] == "Choose a valid month and day."
 
 
-def test_youtube_lookup_keeps_a_result_when_artist_names_differ():
+def test_youtube_lookup_rejects_a_result_when_artist_does_not_match():
     class FakeYTMusic:
         def search(self, query, *, filter, limit):
             assert query == "Expected Artist Same Song"
             assert filter == "songs"
-            assert limit == 5
+            assert limit == 10
             return [{
                 "videoId": "abcdefghijk",
                 "title": "Same Song",
@@ -256,7 +257,7 @@ def test_youtube_lookup_keeps_a_result_when_artist_names_differ():
         FakeYTMusic(),
     )
 
-    assert result["videoId"] == "abcdefghijk"
+    assert result is None
 
 
 def test_youtube_title_does_not_replace_wikidata_song_label():
@@ -264,7 +265,7 @@ def test_youtube_title_does_not_replace_wikidata_song_label():
         def search(self, query, *, filter, limit):
             assert query == "Expected Artist Wikidata Song Label"
             assert filter == "songs"
-            assert limit == 5
+            assert limit == 10
             return [{
                 "videoId": "abcdefghijk",
                 "title": "Alternative YouTube Title",
@@ -279,18 +280,21 @@ def test_youtube_title_does_not_replace_wikidata_song_label():
     assert result["title"] == "Wikidata Song Label"
 
 
-def test_youtube_lookup_prefers_a_matching_artist_for_ambiguous_titles():
+def test_youtube_lookup_finds_artist_match_and_displays_wikidata_artist():
     class FakeYTMusic:
         def search(self, query, *, filter, limit):
             assert query == "Adele Hello"
             assert filter == "songs"
-            assert limit == 5
-            return [
+            assert limit == 10
+            wrong_artist_results = [
                 {
-                    "videoId": "12345678901",
+                    "videoId": f"{index:011d}",
                     "title": "Hello",
                     "artists": [{"name": "Stella Mwangi"}],
-                },
+                }
+                for index in range(5)
+            ]
+            return wrong_artist_results + [
                 {
                     "videoId": "abcdefghijk",
                     "title": "Hello - Live",
@@ -305,6 +309,40 @@ def test_youtube_lookup_prefers_a_matching_artist_for_ambiguous_titles():
 
     assert result["videoId"] == "abcdefghijk"
     assert result["artists"] == [{"name": "Adele"}]
+
+
+def test_youtube_lookup_displays_the_wikidata_primary_artist_for_known_songs():
+    tracks = [
+        ("Usseewa", "Ado", "Genry Taylord"),
+        ("Money", "Lisa", "Ronika"),
+        ("Hello", "Adele", "SHINee"),
+    ]
+
+    for title, primary_artist, wrong_artist in tracks:
+        class FakeYTMusic:
+            def search(self, query, *, filter, limit):
+                assert query == f"{primary_artist} {title}"
+                assert filter == "songs"
+                assert limit == 10
+                return [
+                    {
+                        "videoId": "abcdefghijk",
+                        "title": title,
+                        "artists": [{"name": wrong_artist}],
+                    },
+                    {
+                        "videoId": "Z2345678901",
+                        "title": title,
+                        "artists": [{"name": primary_artist}],
+                    },
+                ]
+
+        result = song_of_the_day_service._ytmusic_track(
+            {"title": title, "artist": primary_artist},
+            FakeYTMusic(),
+        )
+
+        assert result["artists"] == [{"name": primary_artist}]
 
 
 def test_history_artist_and_tag_preferences_allow_partial_name_matches():

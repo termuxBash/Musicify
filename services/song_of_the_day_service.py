@@ -145,6 +145,7 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX bd: <http://www.bigdata.com/rdf#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
 SELECT ?song ?songLabel
        (SAMPLE(?artistLabel) AS ?artistName)
@@ -164,6 +165,8 @@ WHERE {{
   FILTER(?songLinks >= 5)
 
   ?artist wikibase:sitelinks ?artistLinks .
+  ?artist rdfs:label ?artistLabel .
+  FILTER(LANG(?artistLabel) = "en")
 
   OPTIONAL {{ ?song wdt:P361 ?album . }}
   OPTIONAL {{ ?song wdt:P136 ?genre . }}
@@ -336,7 +339,7 @@ def _ytmusic_track(track, client):
     if not query:
         return None
 
-    results = client.search(query, filter="songs", limit=5)
+    results = client.search(query, filter="songs", limit=10)
     candidates = [
         result
         for result in results or []
@@ -373,6 +376,8 @@ def _ytmusic_track(track, client):
     ]
     if artist_matches:
         candidates = artist_matches
+    elif track.get("artist") and any(candidate.get("artists") for candidate in candidates):
+        return None
 
     result = max(
         candidates,
@@ -402,7 +407,11 @@ def _ytmusic_track(track, client):
         "title": display_title,
         "videoId": video_id,
         "thumbnail": f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg",
-        "artists": result.get("artists") or ([{"name": track["artist"]}] if track["artist"] else []),
+        "artists": (
+            [{"name": track["artist"]}]
+            if track.get("artist")
+            else result.get("artists") or []
+        ),
         "duration": result.get("duration") or "",
     }
 
