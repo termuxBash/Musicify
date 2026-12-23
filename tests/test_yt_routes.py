@@ -87,6 +87,36 @@ def test_index_renders_requested_search_query():
     assert b'value="Frank &amp; Nancy"' in response.data
 
 
+def test_auto_pick_records_history_unless_incognito(monkeypatch):
+    song = {
+        "title": "Believe",
+        "thumbnail": "/song.jpg",
+        "videoId": "abcdefghijk",
+    }
+    enqueue = Mock(return_value=True)
+    monkeypatch.setattr(routes.YTService, "auto_pick_song", staticmethod(lambda _query: song))
+    monkeypatch.setattr(routes.YTService, "enqueue_youtube_result", enqueue)
+
+    for incognito_mode in (False, True):
+        app = Flask(__name__)
+        app.playback = SimpleNamespace(owner="youtube")
+        app.incogni_mode = incognito_mode
+        app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+
+        response = app.test_client().post(
+            "/youtube/auto_pick",
+            data={"query": "Believe"},
+        )
+
+        assert response.status_code == 200
+        assert response.json["status"] == "queued"
+
+    assert [call.kwargs["record_history"] for call in enqueue.call_args_list] == [
+        True,
+        False,
+    ]
+
+
 def test_delete_table_route_cannot_drop_core_songs_table(tmp_path, monkeypatch):
     monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
     history_db.init_db()

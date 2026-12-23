@@ -1136,7 +1136,10 @@ def auto_pick():
     if not result:
         return jsonify({"error": "No suitable song found"}), 404
 
-    success = YTService.enqueue_youtube_result(result)
+    success = YTService.enqueue_youtube_result(
+        result,
+        record_history=not current_app.incogni_mode,
+    )
     if not success:
         return jsonify({
             "error": "youtube blueprint does not own player",
