@@ -226,14 +226,13 @@ LIMIT {result_limit}
 
 def _history_preferences():
     history_db.init_db()
-    table = history_db._safe_table(history_db.get_active_table())
-    history_db.create_table(table)
+    history_db.create_table("history")
     with history_db.get_connection() as connection:
         rows = connection.execute(
-            f"""
+            """
             SELECT h.song_name, s.track_name, s.youtube_title,
                    s.artist_name, s.album_name, s.tags, h.number_of_listens
-            FROM "{table}" AS h
+            FROM "history" AS h
             LEFT JOIN songs AS s ON s.id = h.song_pk
             ORDER BY h.number_of_listens DESC, h.id DESC
             """
