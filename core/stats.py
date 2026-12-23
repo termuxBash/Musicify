@@ -219,7 +219,7 @@ def stats():
     })
 
     response_data = {
-        "cpu": int(round(psutil.cpu_percent())),
+        "cpu": int(round(psutil.cpu_percent(interval=0.1))),
         "playback_elapsed": player_status.get("playback_elapsed"),
         "current_duration": player_status.get("current_duration"),
         "playback_remaining": player_status.get("playback_remaining"),

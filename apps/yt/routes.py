@@ -1,15 +1,18 @@
 """#yt/rotes.py - Flask routes for Online Music integration
 Music Routes - Stream audio via FFmpeg to Bose
 """
+import datetime
 import threading
 import os
 import re
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 from flask import Blueprint, jsonify, redirect, request, render_template, url_for, current_app  # type: ignore
 from services.yt_service import YTService
 from core.history_db import normalize_video_id, is_blacklisted_rick_roll, record_rick_roll_timestamp, log_gemini_usage
 from core import settings
 from services.lastfm_service import resolve_track
+from services import song_of_the_day_service
 import logging
 import random
 import requests # type: ignore
@@ -579,7 +582,30 @@ def index():
         'yt.html',
         api_prefix=url_for("youtube.index").rstrip("/"),
         initial_query=request.args.get("query", ""),
+        song_of_day_date=datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),
     )
+
+
+@youtube_bp.route("/song_of_the_day")
+def song_of_the_day():
+    requested_month_day = request.args.get("month_day")
+    target_date = None
+    if requested_month_day is not None:
+        if not re.fullmatch(r"\d{2}-\d{2}", requested_month_day):
+            return jsonify({"error": "Choose a valid month and day."}), 400
+        try:
+            target_date = datetime.date.fromisoformat(f"2000-{requested_month_day}")
+        except ValueError:
+            return jsonify({"error": "Choose a valid month and day."}), 400
+
+    try:
+        return jsonify(song_of_the_day_service.get_song_of_the_day(target_date))
+    except requests.RequestException:
+        logger.exception("Could not fetch Song of the Day from Wikidata")
+        return jsonify({"error": "Song of the Day is temporarily unavailable."}), 502
+    except YTMusicError:
+        logger.exception("Could not resolve Song of the Day recommendations on YouTube Music")
+        return jsonify({"error": "Song of the Day is temporarily unavailable."}), 502
 
 
 @youtube_bp.route("/library")
@@ -1110,7 +1136,10 @@ def auto_pick():
     if not result:
         return jsonify({"error": "No suitable song found"}), 404
 
-    success = YTService.enqueue_youtube_result(result)
+    success = YTService.enqueue_youtube_result(
+        result,
+        record_history=not current_app.incogni_mode,
+    )
     if not success:
         return jsonify({
             "error": "youtube blueprint does not own player",
