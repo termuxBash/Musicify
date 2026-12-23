@@ -122,20 +122,6 @@ class FFmpegService:
         if not isinstance(source_url, str) or not source_url:
             raise ValueError("Song has no YouTube source URL")
 
-        video_url = song.get("video_url")
-        if not isinstance(video_url, str) or not video_url:
-            try:
-                from services.yt_service import YTService
-
-                video_stream_info = YTService.resolve_combined_stream_info(source_url)
-                video_url = video_stream_info.get("url")
-            except Exception as error:
-                logger.warning(
-                    "Could not resolve combined video stream for '%s': %s",
-                    song.get("title", "Unknown"),
-                    error,
-                )
-
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         if isinstance(video_id, str) and video_id:
             for cached_path in self.cache_dir.glob("*"):
@@ -150,7 +136,6 @@ class FFmpegService:
                         "duration": duration,
                         "downloaded_at": int(cached_path.stat().st_mtime),
                         "reused": True,
-                        "video_url": video_url,
                     }
 
         before = {path.resolve() for path in self.cache_dir.glob("*") if path.is_file()}
@@ -212,7 +197,6 @@ class FFmpegService:
             "path": str(downloaded),
             "duration": duration,
             "downloaded_at": timestamp,
-            "video_url": video_url,
         }
 
     def find_cached_song(self, target):

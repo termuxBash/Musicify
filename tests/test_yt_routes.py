@@ -39,10 +39,13 @@ def test_resolve_combined_stream_info_selects_a_muxed_format(monkeypatch):
     }
 
 
-def test_resolve_stream_info_includes_video_url_when_audio_is_resolved(monkeypatch):
+def test_resolve_stream_info_does_not_resolve_video_url(monkeypatch):
+    formats = []
+
     class FakeYoutubeDL:
         def __init__(self, options):
             self.format = options["format"]
+            formats.append(self.format)
 
         def __enter__(self):
             return self
@@ -70,8 +73,42 @@ def test_resolve_stream_info_includes_video_url_when_audio_is_resolved(monkeypat
     ) == {
         "url": "https://rr.example/audio",
         "http_headers": {"User-Agent": "test-agent"},
-        "video_url": "https://rr.example/combined",
     }
+    assert formats == ["wa[ext=m4a]/ba[ext=m4a]"]
+
+
+def test_video_stream_resolves_lazily_and_caches_for_current_song(monkeypatch):
+    from threading import RLock
+
+    app = Flask(__name__)
+    app.player = SimpleNamespace(
+        lock=RLock(),
+        current_song={"videoId": "abcdefghijk", "title": "Current song"},
+    )
+    resolve = Mock(return_value={"url": "https://rr.example/combined"})
+    monkeypatch.setattr(
+        routes.YTService,
+        "resolve_combined_stream_info",
+        resolve,
+    )
+    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
+    client = app.test_client()
+
+    first_response = client.post(
+        "/youtube/video_stream",
+        json={"videoId": "abcdefghijk"},
+    )
+    second_response = client.post(
+        "/youtube/video_stream",
+        json={"videoId": "abcdefghijk"},
+    )
+
+    assert first_response.status_code == 200
+    assert first_response.json == {"video_url": "https://rr.example/combined"}
+    assert second_response.status_code == 200
+    assert second_response.json == first_response.json
+    assert resolve.call_count == 1
+    assert app.player.current_song["video_url"] == "https://rr.example/combined"
 
 
 def test_index_renders_requested_search_query():
@@ -115,6 +152,33 @@ def test_auto_pick_records_history_unless_incognito(monkeypatch):
         True,
         False,
     ]
+
+
+def test_enqueue_youtube_result_preserves_artist_and_album_metadata(monkeypatch):
+    enqueue = Mock(return_value=True)
+    app = Flask(__name__)
+    app.playback = SimpleNamespace(enqueue=enqueue)
+    monkeypatch.setattr(
+        yt_service.YTService,
+        "resolve_stream_info",
+        staticmethod(lambda _url: {"url": "https://example.test/audio"}),
+    )
+
+    with app.app_context():
+        assert yt_service.YTService.enqueue_youtube_result(
+            {
+                "title": "Believe",
+                "thumbnail": "https://example.test/cover.jpg",
+                "videoId": "nZXRV4MezEw",
+                "artists": [{"name": "Cher"}],
+                "album": {"name": "Believe"},
+            },
+            record_history=True,
+        )
+
+    queued_song = enqueue.call_args.args[1]
+    assert queued_song["artists"] == [{"name": "Cher"}]
+    assert queued_song["album"] == {"name": "Believe"}
 
 
 def test_delete_table_route_cannot_drop_core_songs_table(tmp_path, monkeypatch):

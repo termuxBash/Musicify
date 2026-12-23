@@ -191,7 +191,6 @@ def write_env() -> None:
         "YOUTUBE_API_KEY": youtube_key,
         "BACKUP_YOUTUBE_API_KEY": "",
         "MUSIC_ATLAS_KEY": "",
-        "LASTFM_KEY": "",
         "GEMINI_API_KEY": gemini_key,
         "GEMINI_MODEL": gemini_model,
     }

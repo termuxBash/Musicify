@@ -254,7 +254,9 @@ def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
     cached_song = tmp_path / "timestamp-Cached track.webm"
     monkeypatch.setattr(
         "services.yt_service.YTService.resolve_combined_stream_info",
-        lambda _url: {"url": "https://rr.example/combined"},
+        lambda _url: (_ for _ in ()).throw(
+            AssertionError("precache should not resolve a video stream")
+        ),
     )
 
     def fake_run(command, **kwargs):
@@ -281,7 +283,7 @@ def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
 
     assert result["path"] == str(cached_song)
     assert result["duration"] == 200.0
-    assert result["video_url"] == "https://rr.example/combined"
+    assert "video_url" not in result
 
 
 def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
@@ -289,7 +291,9 @@ def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
     cached_song.write_bytes(b"cached")
     monkeypatch.setattr(
         "services.yt_service.YTService.resolve_combined_stream_info",
-        lambda _url: {"url": "https://rr.example/combined"},
+        lambda _url: (_ for _ in ()).throw(
+            AssertionError("cache reuse should not resolve a video stream")
+        ),
     )
     monkeypatch.setattr(
         "services.ffmpeg_service.subprocess.run",
@@ -312,16 +316,15 @@ def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
 
     assert result["path"] == str(cached_song)
     assert result["reused"] is True
-    assert result["video_url"] == "https://rr.example/combined"
+    assert "video_url" not in result
 
 
-def test_queue_precache_stores_combined_video_url_on_song():
+def test_queue_precache_does_not_resolve_video_stream():
     class MockFFmpeg:
         def precache_song(self, _song):
             return {
                 "path": "/cache/song.m4a",
                 "duration": 200,
-                "video_url": "https://rr.example/combined",
             }
 
     song = {"title": "Queued", "videoId": "abcdefghijk"}
@@ -329,7 +332,7 @@ def test_queue_precache_stores_combined_video_url_on_song():
 
     player._precache_worker(song)
 
-    assert song["video_url"] == "https://rr.example/combined"
+    assert "video_url" not in song
     assert song["_precache_status"] == "ready"
 
 

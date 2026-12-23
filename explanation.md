@@ -154,7 +154,7 @@ Lyrics are managed by [LyricsService](services/lyrics_service.py#L145), created 
 
 The transformation effort levels are `LRCLIB`, `LYRICA`, and `GEMINI`. The selected `lyrics_effort` sets the maximum transformation stage:
 
-1. **LRCLIB:** Musicify cleans video-label text from the title, attempts artist/track resolution using Last.fm when `LASTFM_KEY` is configured, then falls back to splitting `Artist - Track` or using the remaining title as the track. It queries LRCLIB for synced and/or plain lyrics. This stage does not require an API key.
+1. **LRCLIB:** Musicify cleans video-label text from the title, attempts artist/track resolution using MusicBrainz, then falls back to splitting `Artist - Track` or using the remaining title as the track. It queries LRCLIB for synced and/or plain lyrics. This stage does not require an API key.
 2. **YouTube Music fallback:** Only when LRCLIB returns no lyrics, Musicify tries the current YouTube video ID first, then searches YouTube Music by the cleaned title if needed. For a candidate video it gets the lyrics `browseId` from the watch playlist and calls `YTMusic.get_lyrics()`. These lyrics become the fallback baseline and can be used by later transformation stages. Lines from YouTube Music are untimed unless LRCLIB supplied timestamps.
 3. **Lyrica:** When the maximum stage allows it and an artist is available, Musicify calls the configured Lyrica lyrics service with translation and romanization requested. The service looks up the song by artist/title; its output is aligned to LRCLIB timestamps where possible, or kept untimed. If Lyrica returns no lyrics, the earlier LRCLIB or YouTube Music result remains available. No Lyrica API key is configured by this application.
 4. **Gemini:** At the `GEMINI` stage, Musicify requests romanization/translation when the available baseline or Lyrica result contains non-Latin script. It sends a prompt that preserves line breaks. This stage requires `GEMINI_API_KEY`.
@@ -377,7 +377,6 @@ The separate `extra_data` table is intentionally small: it stores `rick_roll_tim
 | `BACKUP_YOUTUBE_API_KEY` | Optional second YouTube key tried if the first is empty, quota-limited, or errors. Defaults to the primary key. |
 | `GEMINI_API_KEY` | Gemini API key used for AI recommendations and non-English lyric romanization. |
 | `GEMINI_MODEL` | Gemini model identifier. |
-| `LASTFM_KEY` | Optional Last.fm API key for track/artist resolution and similar-track recommendations. |
 | `MUSIC_ATLAS_KEY` | Read into settings and imported by the YouTube routes, but no active use was found in the repository's feature flow. |
 
 `STREAM_URL` fallback selection is performed while `core.settings` is imported, so it may make network requests during application startup. The configured Flask port is used by `app.run`; the informational URL printed in `app.py` is hard-coded and may not match `APP_PORT`.
@@ -408,9 +407,9 @@ An older `lyrics_offset_ms` field is migrated to both source offsets. Runtime ly
 
 - **YouTube Data API v3:** create/select a Google Cloud project, enable the YouTube Data API v3, then create an API key in Credentials. Use [`YouTube Data API v3` in Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com) and [Google Cloud API credentials](https://console.cloud.google.com/apis/credentials). Required for the app's search and auto-pick workflows; direct playback URL extraction is done by `yt-dlp`.
 - **Gemini:** create an API key in [Google AI Studio](https://aistudio.google.com/app/apikey). Required for Gemini AI recommendations and for the final lyrics romanization stage. The LRCLIB-only lyrics stage does not require it.
-- **Last.fm (optional):** create an API account/key at [Last.fm API account creation](https://www.last.fm/api/account/create). Used for resolving artist/track metadata and as a similar-track recommender fallback; Musicify has title-based fallbacks when it is absent.
+- **MusicBrainz:** no API key is required. Musicify uses recording search for artist/track metadata and lyrics lookup, and selects other recordings by the matched artist for autoplay suggestions. Requests use a descriptive User-Agent and are rate-limited to one per second.
 
-The setup helper currently requires YouTube and Gemini keys when creating `.env`, even if a user intends to use only local playback or LRCLIB lyrics. Last.fm is optional.
+The setup helper currently requires YouTube and Gemini keys when creating `.env`, even if a user intends to use only local playback or LRCLIB lyrics.
 
 ## 10. Startup flow
 
@@ -433,7 +432,7 @@ Shared navigation and panel markup are in [_nav.html](templates/_nav.html) and [
 | [apps/yt/](apps/yt) | YouTube search/queueing, recommendation helpers, history views, and history API. |
 | [apps/radio/](apps/radio) | Radio Browser search, direct station playback, metadata, presets, and favorites. |
 | [core/](core) | Playback ownership and queue management, Bose routes/worker, SQLite history, settings, logging, statistics, and display helpers. |
-| [services/](services) | YouTube extraction, FFmpeg publishing, Last.fm, and lyrics services. |
+| [services/](services) | YouTube extraction, FFmpeg publishing, MusicBrainz, and lyrics services. |
 | [templates/](templates) | Jinja pages and shared fragments: navigation/head, player bar, side panel, playlist modal, and source-specific pages. |
 | [static/](static) | Shared CSS and JavaScript. |
 | [templates/icons/](templates/icons) | Composable SVG icon fragments. |

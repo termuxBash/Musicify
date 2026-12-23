@@ -25,7 +25,7 @@ The helper backs up the Icecast configuration to `/etc/icecast2/icecast.xml.musi
 ```
 The setup helper creates `/usr/share/icecast2/web/silent.mp3` automatically. For manual setup, copy a silent MP3 there and set the correct permissions. The Debian package commonly uses the `source` user with source password `hackme`; keep this consistent with the Icecast URL used by the FFmpeg service.
 
-3. Get a YouTube Data API key and Gemini API key and set them in `.env`. Both are required for YouTube search and AI recommendations. Last.fm is optional.
+3. Get a YouTube Data API key and Gemini API key and set them in `.env`. Both are required for YouTube search and AI recommendations. MusicBrainz metadata lookups do not require an API key.
 
 4. If you are not using the setup helper, install the required Python dependencies using pip. `yt-dlp` is included in `requirements.txt`; Deno must also be installed because yt-dlp uses it for YouTube JavaScript challenges:
 ```bash
@@ -78,7 +78,7 @@ Set these in your `.env` file to override runtime defaults:
 - `BACKUP_YOUTUBE_API_KEY` for an optional second YouTube key.
 - `GEMINI_API_KEY` for AI recommendations (required for that feature).
 - `GEMINI_MODEL` for the Gemini model name.
-- `LASTFM_KEY` and `MUSIC_ATLAS_KEY` for optional integrations.
+- `MUSIC_ATLAS_KEY` for optional integrations.
 
 ## User settings
 

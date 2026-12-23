@@ -24,7 +24,7 @@ from core.history_db import (
     upsert_local_song,
     upsert_song,
 )
-from services.lastfm_service import resolve_track
+from services.musicbrainz_service import resolve_track
 
 logger = logging.getLogger(__name__)
 
@@ -576,11 +576,10 @@ class LyricsService:
     def _resolve_artist_and_track(query):
         artist = None
         track = None
-        if settings.LASTFM_KEY:
-            try:
-                artist, track = resolve_track(query, settings.LASTFM_KEY)
-            except (requests.RequestException, ValueError) as error:
-                logger.warning("Last.fm track lookup failed for %s: %s", query, error)
+        try:
+            artist, track = resolve_track(query)
+        except (requests.RequestException, ValueError) as error:
+            logger.warning("MusicBrainz track lookup failed for %s: %s", query, error)
 
         if track:
             return artist, track

@@ -1,8 +1,7 @@
 import pytest
 
 import core.history_db as history_db
-from core import settings
-from services import lastfm_service
+from services import musicbrainz_service
 
 
 def test_safe_table_rejects_sql_identifier_injection():
@@ -100,7 +99,6 @@ def test_delete_table_only_drops_registered_history_tables(tmp_path, monkeypatch
 
 def test_history_entry_links_to_canonical_song(tmp_path, monkeypatch):
     monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
-    monkeypatch.setattr(history_db, "LASTFM_KEY", "", raising=False)
     history_db.init_db()
 
     row_id = history_db.add_entry(
@@ -123,44 +121,26 @@ def test_history_entry_links_to_canonical_song(tmp_path, monkeypatch):
     assert song["track_name"] == "Cher - Believe"
 
 
-def test_record_played_song_uses_ytmusic_metadata_for_lastfm_lookup(
+def test_record_played_song_uses_musicbrainz_metadata(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "LASTFM_KEY", "test-key")
     history_db.init_db()
 
-    class FakeYTMusic:
-        def get_song(self, video_id):
-            assert video_id == "nZXRV4MezEw"
-            return {
-                "videoDetails": {
-                    "author": "Cher",
-                    "title": "Believe",
-                }
-            }
-
-    def get_track_info(artist, track, api_key):
-        assert (artist, track, api_key) == ("Cher", "Believe", "test-key")
+    def get_recording_metadata(track, artist):
+        assert (track, artist) == ("Cher - Believe (Official Music Video)", None)
         return {
             "track_name": "Believe",
             "artist_name": "Cher",
             "album_name": "Believe",
             "duration_ms": 238000,
-            "listeners": 100,
             "tags": ["pop"],
         }
 
-    monkeypatch.setattr(history_db, "YTMusic", FakeYTMusic)
-    monkeypatch.setattr(lastfm_service, "get_track_info", get_track_info)
-
-    def fail_lastfm_search(*_args):
-        raise AssertionError("Should not search Last.fm using the YouTube title")
-
     monkeypatch.setattr(
-        lastfm_service,
-        "resolve_track",
-        fail_lastfm_search,
+        musicbrainz_service,
+        "get_recording_metadata",
+        get_recording_metadata,
     )
 
     history_db.record_played_song({
@@ -172,7 +152,7 @@ def test_record_played_song_uses_ytmusic_metadata_for_lastfm_lookup(
     with history_db.get_connection() as conn:
         song = conn.execute(
             """
-            SELECT track_name, artist_name, album_name, duration_ms, listeners, tags
+            SELECT track_name, artist_name, album_name, duration_ms, tags
             FROM songs WHERE youtube_id = ?
             """,
             ("nZXRV4MezEw",),
@@ -182,8 +162,39 @@ def test_record_played_song_uses_ytmusic_metadata_for_lastfm_lookup(
     assert song["artist_name"] == "Cher"
     assert song["album_name"] == "Believe"
     assert song["duration_ms"] == 238000
-    assert song["listeners"] == 100
     assert song["tags"] == '["pop"]'
+
+
+def test_record_played_song_saves_search_artist_and_album_without_lookup(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        musicbrainz_service,
+        "get_recording_metadata",
+        lambda *_args: pytest.fail("Complete search metadata should avoid lookup"),
+    )
+    history_db.init_db()
+
+    history_db.record_played_song({
+        "title": "Believe",
+        "track_name": "Believe",
+        "videoId": "nZXRV4MezEw",
+        "artists": [{"name": "Cher"}],
+        "album": {"name": "Believe"},
+        "record_history": True,
+    })
+
+    with history_db.get_connection() as conn:
+        song = conn.execute(
+            """
+            SELECT track_name, artist_name, album_name
+            FROM songs WHERE youtube_id = ?
+            """,
+            ("nZXRV4MezEw",),
+        ).fetchone()
+
+    assert tuple(song) == ("Believe", "Cher", "Believe")
 
 
 def test_local_song_merges_with_youtube_song_and_keeps_local_path(

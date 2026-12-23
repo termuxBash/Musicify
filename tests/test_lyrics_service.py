@@ -3,7 +3,7 @@ import json
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import requests
 from flask import Flask
@@ -20,6 +20,19 @@ from services.lyrics_service import (
 
 
 class LyricsServiceTests(unittest.TestCase):
+    def test_artist_and_track_resolution_uses_musicbrainz(self):
+        with patch(
+            "services.lyrics_service.resolve_track",
+            return_value=("Rick Astley", "Never Gonna Give You Up"),
+        ) as resolve_track:
+            result = LyricsService._resolve_artist_and_track(
+                "Rick Astley - Never Gonna Give You Up"
+            )
+
+        self.assertEqual(result, ("Rick Astley", "Never Gonna Give You Up"))
+        resolve_track.assert_called_once_with(
+            "Rick Astley - Never Gonna Give You Up"
+        )
     @patch("core.stats.get_status")
     def test_stats_sends_status_and_lyrics_when_common_hash_changes(self, get_status):
         app = Flask(__name__)
@@ -230,7 +243,6 @@ class LyricsServiceTests(unittest.TestCase):
 
     @patch("services.lyrics_service.romanize_lyrics")
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.requests.get")
     def test_lrclib_max_effort_caps_lookup_without_changing_preference(
         self, get, resolve_track, romanize
@@ -396,9 +408,8 @@ class LyricsServiceTests(unittest.TestCase):
             self.assertEqual(service.get_lyrics_state()["current_lyric"], "First line")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.requests.get")
-    def test_load_lyrics_uses_lastfm_names_and_both_lyrics_sources(
+    def test_load_lyrics_uses_musicbrainz_names_and_both_lyrics_sources(
         self, get, resolve_track
     ):
         class FakeResponse:
@@ -426,7 +437,7 @@ class LyricsServiceTests(unittest.TestCase):
 
         service._load_lyrics("Rick Astley - Never Gonna Give You Up (Official Video)", 0)
 
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
         self.assertEqual(
             get.call_args_list[0].kwargs["params"],
             {"q": "Rick Astley Never Gonna Give You Up"},
@@ -448,7 +459,6 @@ class LyricsServiceTests(unittest.TestCase):
         self.assertEqual(service.lyrics_source, "Lyrica")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.requests.get")
     def test_lrclib_effort_stops_after_first_lookup(self, get, resolve_track):
         class FakeResponse:
@@ -468,7 +478,6 @@ class LyricsServiceTests(unittest.TestCase):
 
     @patch("services.lyrics_service.romanize_lyrics")
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.requests.get")
     def test_lyrica_effort_does_not_run_gemini(
         self, get, resolve_track, romanize
@@ -531,7 +540,6 @@ class LyricsServiceTests(unittest.TestCase):
         mock_log_usage.assert_not_called()
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.GEMINI_API_KEY", "test-key")
     @patch("services.lyrics_service.genai")
     @patch("services.lyrics_service.requests.get")
@@ -594,10 +602,9 @@ class LyricsServiceTests(unittest.TestCase):
             ],
         )
         self.assertEqual(service.lyrics_source, "Gemini")
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.GEMINI_API_KEY", None)
     @patch("services.lyrics_service.requests.get")
     def test_load_lyrics_falls_back_to_lyrica_when_gemini_is_unavailable(
@@ -623,10 +630,9 @@ class LyricsServiceTests(unittest.TestCase):
 
         self.assertEqual(service.current_lyrics, [(1.0, "正しさとは")])
         self.assertEqual(service.lyrics_source, "Lyrica")
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.GEMINI_API_KEY", "test-key")
     @patch("services.lyrics_service.genai")
     @patch("services.lyrics_service.requests.get")
@@ -665,10 +671,9 @@ class LyricsServiceTests(unittest.TestCase):
         self.assertEqual(service.current_lyrics, [(1.0, "Lyrica fallback line")])
         self.assertEqual(service.lyrics_source, "Lyrica")
         mock_client.models.generate_content.assert_called_once()
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.GEMINI_API_KEY", None)
     @patch("services.lyrics_service.requests.get")
     def test_load_lyrics_falls_back_to_lrclib_when_lyrica_has_no_result(
@@ -701,10 +706,9 @@ class LyricsServiceTests(unittest.TestCase):
 
         self.assertEqual(service.current_lyrics, [(1.0, "正しさとは")])
         self.assertEqual(service.lyrics_source, "LRCLIB")
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
 
     @patch("services.lyrics_service.resolve_track", return_value=("Rick Astley", "Never Gonna Give You Up"))
-    @patch("services.lyrics_service.LASTFM_KEY", "test-key")
     @patch("services.lyrics_service.GEMINI_API_KEY", None)
     @patch("services.lyrics_service.requests.get")
     def test_load_lyrics_is_empty_when_all_providers_fail(self, get, resolve_track):
@@ -729,7 +733,7 @@ class LyricsServiceTests(unittest.TestCase):
 
         self.assertEqual(service.current_lyrics, [])
         self.assertIsNone(service.lyrics_source)
-        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up", ANY)
+        resolve_track.assert_called_once_with("Rick Astley - Never Gonna Give You Up")
 
     @patch(
         "services.lyrics_service.LyricsService._resolve_artist_and_track",

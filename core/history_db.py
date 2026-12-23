@@ -11,7 +11,7 @@ import unicodedata
 import zlib
 from datetime import datetime
 import logging
-from ytmusicapi import YTMusic
+import requests
 from core.settings import (
     DB_FILENAME,
     PLAYLIST_DIR,
@@ -151,6 +151,17 @@ def normalize_video_id(value):
         return text
     match = _YOUTUBE_ID_TOKEN_RE.search(text)
     return match.group(1) if match else ""
+
+
+def _metadata_name(value):
+    if isinstance(value, dict):
+        return _metadata_name(value.get("name") or value.get("title"))
+    if isinstance(value, (list, tuple)):
+        names = [_metadata_name(item) for item in value]
+        return ", ".join(name for name in names if name) or None
+    if isinstance(value, str):
+        return value.strip() or None
+    return None
 
 
 def get_db_path():
@@ -767,59 +778,32 @@ def record_played_song(song, table_name=None):
     table = _safe_table(resolved_table_name)
     create_table(table)
     elapsed_timestamp = max(0, int(time.time()) - TIME_OFFSET)
+    artists = song.get("artists")
+    artist_name = _metadata_name(
+        song.get("artist_name") or song.get("artist") or artists
+    )
+    album_name = _metadata_name(song.get("album_name") or song.get("album"))
+    supplied_track_name = _metadata_name(song.get("track_name"))
+    track_name = supplied_track_name or title
     metadata = {}
-    from core import settings
-    from services.lastfm_service import get_track_info, resolve_track
-
-    if settings.LASTFM_KEY:
-        artist = track_name = None
+    if not artist_name or not album_name:
+        from services.musicbrainz_service import get_recording_metadata
         try:
-            youtube_song = YTMusic().get_song(video_id)
-            video_details = youtube_song.get("videoDetails", {})
-            if isinstance(video_details, dict):
-                artist = video_details.get("author")
-                track_name = video_details.get("title")
-        except Exception as error:
+            metadata = get_recording_metadata(track_name, artist_name) or {}
+        except (requests.RequestException, ValueError) as error:
             logger.warning(
-                "Could not fetch YouTube Music metadata for %s: %s",
-                video_id,
+                "Could not fetch MusicBrainz metadata for %s: %s",
+                title,
                 error,
             )
-
-        if artist and track_name:
-            try:
-                metadata = get_track_info(
-                    artist,
-                    track_name,
-                    settings.LASTFM_KEY,
-                ) or {}
-            except Exception as error:
-                logger.warning(
-                    "Could not fetch Last.fm metadata for %s - %s: %s",
-                    artist,
-                    track_name,
-                    error,
-                )
-
-        if not metadata:
-            try:
-                artist, track_name = resolve_track(title, settings.LASTFM_KEY)
-                if artist and track_name:
-                    metadata = get_track_info(
-                        artist,
-                        track_name,
-                        settings.LASTFM_KEY,
-                    ) or {}
-            except Exception as error:
-                logger.warning("Could not resolve Last.fm metadata for %s: %s", title, error)
 
     song_pk = upsert_song(
         video_id,
         title,
-        track_name=metadata.get("track_name"),
-        artist_name=metadata.get("artist_name"),
-        album_name=metadata.get("album_name"),
-        duration_ms=metadata.get("duration_ms"),
+        track_name=supplied_track_name or metadata.get("track_name") or track_name,
+        artist_name=artist_name or metadata.get("artist_name"),
+        album_name=album_name or metadata.get("album_name"),
+        duration_ms=metadata.get("duration_ms") or song.get("duration_ms"),
         listeners=metadata.get("listeners"),
         tags=metadata.get("tags"),
         local_path=song.get("local_path"),

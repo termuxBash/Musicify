@@ -1,7 +1,7 @@
 """core.stream_manager.py - Threaded music queue manager with dynamic autoplay and Icecast listener monitoring
 The StreamQueueManager class provides a thread-safe music queue management system that integrates with FFmpeg for streaming to Icecast.
 It maintains a queue of songs to be played, handles the lifecycle of FFmpeg processes, and includes an autoplay feature that dynamically generates new tracks based on the currently playing song
-using Last.fm recommendations or local file shuffling depending on the source. The manager also monitors the number of active listeners connected to the Icecast stream and the state of the Bose speaker to intelligently disable autoplay when no one is listening, preventing unnecessary resource usage.
+using MusicBrainz artist-catalog suggestions or local file shuffling depending on the source. The manager also monitors the number of active listeners connected to the Icecast stream and the state of the Bose speaker to intelligently disable autoplay when no one is listening, preventing unnecessary resource usage.
 The QueuePlayer class encapsulates the core functionality of managing the playback queue, starting and stopping streams
 """
 
@@ -549,7 +549,7 @@ class QueuePlayer:
         return 1
 
     def _trigger_autoplay(self, reference_song):
-        """Generates lookahead track additions using Last.fm recommendations or local shuffles."""
+        """Generates lookahead track additions using music recommendations or local shuffles."""
         self._cleanup_old_cache()
         full_title = reference_song.get("title", "Unknown")
         song_url = reference_song.get("url", "")
@@ -605,12 +605,12 @@ class QueuePlayer:
                 logger.error(f"❌ Failed executing local fallback autoplay allocation: {local_err}", exc_info=True)
             return
 
-        # ---- PATH B: YOUTUBE / PLAYLIST LAST.FM RECOMMENDATIONS ----
+        # ---- PATH B: YOUTUBE / PLAYLIST MUSICBRAINZ RECOMMENDATIONS ----
         try:
             from services.yt_service import YTService
             from apps.yt.routes import (
                 get_gemini_recommendations,
-                get_lastfm_recommendations,
+                get_musicbrainz_recommendations,
             )
 
             gemini_prompt = (
@@ -627,7 +627,7 @@ class QueuePlayer:
             ]
 
             if not recommended_tracks:
-                recommended_tracks = get_lastfm_recommendations(full_title)
+                recommended_tracks = get_musicbrainz_recommendations(full_title)
             
             if not recommended_tracks:
                 logger.warning("Recommendation engine returned empty. Falling back to default search queries.")

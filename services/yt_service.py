@@ -92,15 +92,6 @@ class YTService:
             "url": info["url"],
             "http_headers": info.get("http_headers", {}),
         }
-        try:
-            video_info = YTService.resolve_combined_stream_info(youtube_url)
-            stream_info["video_url"] = video_info["url"]
-        except Exception as error:
-            logger.warning(
-                "Could not resolve combined video stream for %s: %s",
-                youtube_url,
-                error,
-            )
         return stream_info
 
     def resolve_stream(youtube_url):
@@ -210,6 +201,8 @@ class YTService:
             "url": stream_info["url"],
             "source_url": video_url,
             "videoId": result["videoId"],
+            "artists": result.get("artists") or [],
+            "album": result.get("album"),
             "video_url": stream_info.get("video_url"),
             "record_history": record_history,
             "stream_headers": stream_info.get("http_headers", {})

@@ -462,7 +462,10 @@
                 kind: "video",
                 title: song.title,
                 videoId: song.videoId,
-                thumbnail: song.thumbnail
+                thumbnail: song.thumbnail,
+                artists: song.artists,
+                album: song.album,
+                duration: song.duration
             };
             const payload = inlineJson(queueSong);
             return `

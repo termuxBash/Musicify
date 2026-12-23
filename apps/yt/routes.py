@@ -11,10 +11,9 @@ from flask import Blueprint, jsonify, redirect, request, render_template, url_fo
 from services.yt_service import YTService
 from core.history_db import normalize_video_id, is_blacklisted_rick_roll, record_rick_roll_timestamp, log_gemini_usage
 from core import settings
-from services.lastfm_service import resolve_track
 from services import song_of_the_day_service
+from services import musicbrainz_service
 import logging
-import random
 import requests # type: ignore
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicError
@@ -221,108 +220,12 @@ def clean_track_name(track):
     return " ".join(t.split()).strip()
 
 
-def get_lastfm_recommendations(query):
-    """
-    Fully unified recommender:
-    - parses artist/track if possible
-    - otherwise resolves via search
-    - then fetches similar tracks
-    """
-
-    if not settings.LASTFM_KEY:
-        logger.error("Missing LASTFM_KEY")
-        return []
-
-    # -------------------------
-    # 1. Try direct parsing
-    # -------------------------
-    seed_artist, seed_track = resolve_track(query, settings.LASTFM_KEY)
-
-    if seed_track:
-        seed_track = clean_track_name(seed_track)
-
-    # -------------------------
-    # 2. If incomplete → resolve via API
-    # -------------------------
-    if not seed_artist or not seed_track:
-        logger.info(f"Resolving track via search: {query}")
-        seed_artist, seed_track = resolve_track(query, settings.LASTFM_KEY)
-
-    if not seed_artist or not seed_track:
-        logger.warning("Could not resolve track/artist.")
-        return []
-
-    logger.info(f"Seed resolved → Artist: {seed_artist} | Track: {seed_track}")
-
-    # -------------------------
-    # 3. Get similar tracks
-    # -------------------------
-    url = "https://ws.audioscrobbler.com/2.0/"
-
-    params = {
-        "method": "track.getsimilar",
-        "artist": seed_artist,
-        "track": seed_track,
-        "api_key": settings.LASTFM_KEY,
-        "format": "json",
-        "limit": 100,
-        "autocorrect": 1
-    }
-
+def get_musicbrainz_recommendations(query):
+    """Suggest other recordings by the artist matched in MusicBrainz."""
     try:
-        resp = requests.get(url, params=params, timeout=10)
-        data = resp.json()
-
-        sim_tracks = data.get("similartracks", {}).get("track", [])
-
-        if not sim_tracks:
-            logger.warning("No similar tracks found.")
-            return []
-
-        same_artist = []
-        diff_artist = []
-
-        for t in sim_tracks:
-            track_name = t.get("name", "").strip()
-            artist_name = t.get("artist", {}).get("name", "").strip()
-
-            if not track_name or not artist_name:
-                continue
-
-            if track_name.lower() == seed_track.lower():
-                continue
-
-            item = {
-                "title": f"{artist_name} - {track_name}",
-                "videoId": None
-            }
-
-            if artist_name.lower() == seed_artist.lower():
-                same_artist.append(item)
-            else:
-                diff_artist.append(item)
-
-        recommendations = []
-
-        # 2 from same artist
-        if same_artist:
-            recommendations.extend(random.sample(same_artist, min(2, len(same_artist))))
-
-        # 1 from different artist
-        if diff_artist:
-            recommendations.append(random.choice(diff_artist))
-
-        # fallback fill
-        pool = same_artist + diff_artist
-        while len(recommendations) < 3 and pool:
-            pick = random.choice(pool)
-            if pick not in recommendations:
-                recommendations.append(pick)
-
-        return recommendations[:3]
-
-    except Exception as e:
-        logger.error(f"Recommendation failed: {e}")
+        return musicbrainz_service.get_recommendations(clean_track_name(query))
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("MusicBrainz recommendations failed for %s: %s", query, error)
         return []
 
 
@@ -1150,6 +1053,44 @@ def auto_pick():
         "status": "queued",
         "song": result
     })
+
+
+@youtube_bp.route("/video_stream", methods=["POST"])
+def video_stream():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid video stream request"}), 400
+
+    video_id = data.get("videoId")
+    if not isinstance(video_id, str) or not _VIDEO_ID_RE.fullmatch(video_id):
+        return jsonify({"error": "Invalid YouTube video ID"}), 400
+
+    player = current_app.player
+    with player.lock:
+        song = player.current_song
+        if not isinstance(song, dict) or song.get("videoId") != video_id:
+            return jsonify({"error": "Video is not currently playing"}), 409
+        video_url = song.get("video_url")
+
+    if not isinstance(video_url, str) or not video_url:
+        watch_url = f"https://www.youtube.com/watch?v={video_id}"
+        try:
+            video_info = YTService.resolve_combined_stream_info(watch_url)
+        except Exception as error:
+            logger.warning("Could not resolve video stream for %s: %s", video_id, error)
+            return jsonify({"error": "Could not resolve the current video"}), 502
+
+        video_url = video_info.get("url")
+        if not isinstance(video_url, str) or not video_url:
+            return jsonify({"error": "YouTube did not provide a video stream"}), 502
+
+        with player.lock:
+            if player.current_song is not song:
+                return jsonify({"error": "Playback changed while resolving video"}), 409
+            song["video_url"] = video_url
+
+    return jsonify({"video_url": video_url})
+
 
 @youtube_bp.route("/acquire", methods=["POST"])
 def acquire():
