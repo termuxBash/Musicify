@@ -28,11 +28,74 @@ body {
     "Poppins",
     -apple-system,
     sans-serif;
-  background: var(--bg-dark);
+  background-color: var(--theme-bg-color, var(--bg-dark));
+  background-image:
+    var(--theme-corner-image, none),
+    var(--theme-corner-image, none),
+    var(--theme-corner-image, none),
+    var(--theme-corner-image, none),
+    var(--theme-pattern-image, none);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, space;
+  background-position: top left, top right, bottom left, bottom right, center;
+  background-size:
+    clamp(72px, 12vw, 150px),
+    clamp(72px, 12vw, 150px),
+    clamp(72px, 12vw, 150px),
+    clamp(72px, 12vw, 150px),
+    280px 280px;
+  background-blend-mode: normal, normal, normal, normal, soft-light;
+  background-attachment: fixed;
   color: #fff;
   overflow-x: hidden;
   height: 100vh;
   transition: opacity 0.3s ease;
+}
+
+.song-recommendation-popup {
+  position: fixed;
+  right: 20px;
+  bottom: 110px;
+  z-index: 3000;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid #ffffff30;
+  border-radius: 14px;
+  background: #111e;
+  color: #fff;
+  box-shadow: 0 8px 28px #0008;
+  backdrop-filter: blur(12px);
+}
+
+.song-recommendation-popup h2 {
+  margin: 0 28px 8px 0;
+  font-size: 1rem;
+}
+
+.song-recommendation-popup p {
+  margin: 0 0 14px;
+  color: #ddd;
+}
+
+.song-recommendation-popup button {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.song-recommendation-play {
+  background: var(--spotify-green);
+}
+
+.song-recommendation-dismiss {
+  float: right;
+  background: #ffffff20;
+}
+
+.song-recommendation-popup button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 /* ==========================================================================

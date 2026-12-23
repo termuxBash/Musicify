@@ -97,3 +97,45 @@ def test_icon_fragments_are_served_as_complete_svg_documents(monkeypatch):
 
     assert client.get("/favicon.svg").status_code == 200
     assert client.get("/icons/not-an-icon.svg").status_code == 404
+
+
+def test_seasonal_theme_is_injected_into_shared_page_head(monkeypatch):
+    class FakePlayer:
+        def __init__(self, **_kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(musicify_app, "setup_logging", lambda: None)
+    monkeypatch.setattr(musicify_app, "LyricsService", lambda **_kwargs: object())
+    monkeypatch.setattr(musicify_app, "QueuePlayer", FakePlayer)
+    monkeypatch.setattr(musicify_app, "FFmpegService", lambda: object())
+    monkeypatch.setattr(
+        musicify_app,
+        "BoseSoundTouchWorker",
+        lambda **_kwargs: object(),
+    )
+    monkeypatch.setattr(
+        musicify_app,
+        "initialize_radio_playback",
+        lambda _app: None,
+    )
+    monkeypatch.setattr(
+        musicify_app.settings,
+        "get_active_theme",
+        lambda: {
+            "name": "favicon",
+            "background_color": "#04A",
+            "svg": "favicon.svg",
+            "song": "Dancing Queen - ABBA",
+        },
+    )
+
+    response = musicify_app.create_app().test_client().get("/youtube/")
+
+    assert response.status_code == 200
+    assert b"--theme-bg-color: #04A" in response.data
+    assert b"--theme-pattern-image: url(" in response.data
+    assert b"/icons/favicon.svg" in response.data
+    assert b"Dancing Queen - ABBA" in response.data

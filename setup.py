@@ -232,6 +232,43 @@ def ensure_user_config() -> None:
         "lyrics_offset_online_ms": -13000,
         "lyrics_offset_local_ms": -13000,
         "lyrics_effort": "GEMINI",
+        "themes": [
+            {
+                "name": "Christmas",
+                "date_range": "24/12-26/12",
+                "background_color": "#18251d",
+                "svg": "christmas.svg",
+                "song": "Last Christmas - Wham!",
+            },
+            {
+                "name": "New Year",
+                "date_range": "31/12-01/01",
+                "background_color": "#171b32",
+                "svg": "new-year.svg",
+                "song": "Happy New Year - ABBA",
+            },
+            {
+                "name": "Republic Day",
+                "date_range": "26/01-26/01",
+                "background_color": "#202833",
+                "svg": "republic-day.svg",
+                "song": "Vande Mataram - A. R. Rahman",
+            },
+            {
+                "name": "Independence Day",
+                "date_range": "15/08-15/08",
+                "background_color": "#24251d",
+                "svg": "independence-day.svg",
+                "song": "Maa Tujhe Salaam - A. R. Rahman",
+            },
+            {
+                "name": "favicon",
+                "date_range": "23/10-23/10",
+                "background_color": "#04A",
+                "svg": "favicon.svg",
+                "song": "Dancing Queen - ABBA",
+            },
+        ],
         "radio": {
             **{str(number): None for number in range(1, 7)},
             "favorites": [],
@@ -248,6 +285,7 @@ def ensure_user_config() -> None:
         config.setdefault("lyrics_offset_online_ms", legacy_offset)
         config.setdefault("lyrics_offset_local_ms", legacy_offset)
         config.setdefault("lyrics_effort", defaults["lyrics_effort"])
+        config.setdefault("themes", defaults["themes"])
         config.setdefault("radio", defaults["radio"])
     else:
         config = defaults

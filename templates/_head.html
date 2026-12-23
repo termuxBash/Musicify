@@ -4,4 +4,19 @@
 <title>{{ page_title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='common.css') }}">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('favicon') }}">
+{% if seasonal_theme %}
+<style>
+  :root {
+    --theme-bg-color: {{ seasonal_theme.background_color }};
+    --theme-corner-image: url("{{ seasonal_theme_svg_url }}");
+    {% if seasonal_theme.svg == "favicon.svg" %}
+    --theme-pattern-image: url("{{ seasonal_theme_svg_url }}");
+    {% endif %}
+  }
+</style>
+{% endif %}
+<script>
+  window.MUSICIFY_SEASONAL_THEME = {{ seasonal_theme | tojson }};
+  window.MUSICIFY_YOUTUBE_API_PREFIX = {{ youtube_api_prefix | tojson }};
+</script>
 </head>

@@ -5,9 +5,12 @@ Settings file that can be imported for access to all environment variables and c
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 from dotenv import load_dotenv
@@ -72,9 +75,111 @@ RADIO_GENRES = (
     "techno",
     "chillout",
 )
+DEFAULT_THEMES = (
+    {
+        "name": "Christmas",
+        "date_range": "24/12-26/12",
+        "background_color": "#18251d",
+        "svg": "christmas.svg",
+        "song": "Last Christmas - Wham!",
+    },
+    {
+        "name": "New Year",
+        "date_range": "31/12-01/01",
+        "background_color": "#171b32",
+        "svg": "new-year.svg",
+        "song": "Happy New Year - ABBA",
+    },
+    {
+        "name": "Republic Day",
+        "date_range": "26/01-26/01",
+        "background_color": "#202833",
+        "svg": "republic-day.svg",
+        "song": "Vande Mataram - A. R. Rahman",
+    },
+    {
+        "name": "Independence Day",
+        "date_range": "15/08-15/08",
+        "background_color": "#24251d",
+        "svg": "independence-day.svg",
+        "song": "Maa Tujhe Salaam - A. R. Rahman",
+    },
+    {
+        "name": "favicon",
+        "date_range": "23/10-23/10",
+        "background_color": "#04A",
+        "svg": "favicon.svg",
+        "song": "Dancing Queen - ABBA",
+    },
+)
+_THEME_DATE_RANGE_RE = re.compile(r"^(\d{2})/(\d{2})-(\d{2})/(\d{2})$")
+_THEME_COLOR_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
+_THEME_SVGS = {
+    "christmas.svg",
+    "new-year.svg",
+    "republic-day.svg",
+    "independence-day.svg",
+    "favicon.svg",
+}
 USER_CONFIG_PATH = Path(__file__).resolve().parent.parent / "userconfig.json"
 _user_config_lock = threading.RLock()
 _logger = logging.getLogger(__name__)
+
+
+def _validate_themes(themes, *, strict=False):
+    if not isinstance(themes, list):
+        if strict:
+            raise ValueError("themes must be a list")
+        _logger.warning("Ignoring invalid themes in userconfig.json; expected a list.")
+        return []
+
+    validated = []
+    for theme in themes:
+        if not isinstance(theme, dict):
+            valid = False
+        else:
+            date_range = theme.get("date_range")
+            match = (
+                _THEME_DATE_RANGE_RE.fullmatch(date_range)
+                if isinstance(date_range, str)
+                else None
+            )
+            valid = (
+                isinstance(theme.get("name"), str)
+                and bool(theme["name"].strip())
+                and match is not None
+                and isinstance(theme.get("background_color"), str)
+                and _THEME_COLOR_RE.fullmatch(theme["background_color"]) is not None
+                and isinstance(theme.get("svg"), str)
+                and theme.get("svg") in _THEME_SVGS
+                and isinstance(theme.get("song"), str)
+            )
+            if valid:
+                try:
+                    date(2000, int(match.group(2)), int(match.group(1)))
+                    date(2000, int(match.group(4)), int(match.group(3)))
+                except ValueError:
+                    valid = False
+
+        if valid:
+            validated.append(
+                {
+                    "name": theme["name"].strip(),
+                    "date_range": theme["date_range"],
+                    "background_color": theme["background_color"],
+                    "svg": theme["svg"],
+                    "song": theme["song"],
+                }
+            )
+        elif strict:
+            raise ValueError(
+                "each theme must have a name, valid DD/MM-DD/MM date_range, "
+                "hex background_color, bundled theme SVG, and song"
+            )
+        else:
+            _logger.warning("Ignoring invalid seasonal theme in userconfig.json.")
+
+    return validated
 
 
 def _read_user_config():
@@ -138,7 +243,8 @@ def _read_user_config():
     else:
         effort = effort.upper()
 
-    return {**config, **offsets, "lyrics_effort": effort}
+    themes = _validate_themes(config.get("themes", list(DEFAULT_THEMES)))
+    return {**config, **offsets, "lyrics_effort": effort, "themes": themes}
 
 
 _user_config = _read_user_config()
@@ -147,6 +253,31 @@ LYRICS_OFFSET_LOCAL_MS = _user_config["lyrics_offset_local_ms"]
 # Keep the legacy constant as an alias for callers that still expect one offset.
 LYRICS_OFFSET_MS = LYRICS_OFFSET_ONLINE_MS
 LYRICS_EFFORT = _user_config["lyrics_effort"]
+
+
+def get_active_theme(target_date=None):
+    """Return the seasonal theme matching target_date or the current India date."""
+    if target_date is None:
+        target_date = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    if not isinstance(target_date, date):
+        raise TypeError("target_date must be a date or None")
+
+    current_day = target_date.month * 100 + target_date.day
+    with _user_config_lock:
+        themes = _validate_themes(_user_config.get("themes", []))
+
+    for theme in themes:
+        match = _THEME_DATE_RANGE_RE.fullmatch(theme["date_range"])
+        start = int(match.group(2)) * 100 + int(match.group(1))
+        end = int(match.group(4)) * 100 + int(match.group(3))
+        in_range = (
+            start <= current_day <= end
+            if start <= end
+            else current_day >= start or current_day <= end
+        )
+        if in_range:
+            return theme
+    return None
 
 
 def update_user_config(key, value):
@@ -197,6 +328,8 @@ def update_user_config(key, value):
             for genre in genres
         ):
             raise ValueError("radio genres must be selected from the supported genre list")
+    elif key == "themes":
+        update_values = {"themes": _validate_themes(value, strict=True)}
     else:
         raise ValueError(f"Unsupported userconfig setting: {key}")
 

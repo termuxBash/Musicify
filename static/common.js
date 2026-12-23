@@ -42,6 +42,206 @@ function showPopup(message) {
   setTimeout(() => window.addEventListener("click", removePopup), 10);
 }
 
+const recommendationTheme = window.MUSICIFY_SEASONAL_THEME;
+const recommendationToken = recommendationTheme
+  ? encodeURIComponent(`${recommendationTheme.name}:${recommendationTheme.song}`)
+  : "";
+const recommendationPlayedKey = recommendationToken
+  ? `musicify:recommendation:played:${recommendationToken}`
+  : "";
+const recommendationPendingKey = recommendationToken
+  ? `musicify:recommendation:pending:${recommendationToken}`
+  : "";
+let pendingRecommendationVideoId = null;
+let recommendationStorageWarningShown = false;
+
+function getRecommendationStorage(key) {
+  if (!key) return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch (error) {
+    if (!recommendationStorageWarningShown) {
+      console.warn("Could not access seasonal song reminder storage:", error);
+      recommendationStorageWarningShown = true;
+    }
+    return null;
+  }
+}
+
+function setRecommendationStorage(key, value) {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch (error) {
+    if (!recommendationStorageWarningShown) {
+      console.warn("Could not save seasonal song reminder state:", error);
+      recommendationStorageWarningShown = true;
+    }
+  }
+}
+
+function removeRecommendationStorage(key) {
+  if (!key) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch (error) {
+    if (!recommendationStorageWarningShown) {
+      console.warn("Could not clear seasonal song reminder state:", error);
+      recommendationStorageWarningShown = true;
+    }
+  }
+}
+
+function completeSongRecommendationIfPlaying(stats) {
+  if (!recommendationTheme || !stats?.is_playing) return;
+  const pendingId =
+    pendingRecommendationVideoId ||
+    getRecommendationStorage(recommendationPendingKey);
+  if (
+    !pendingId ||
+    String(stats.now_playing?.videoId || "") !== pendingId
+  ) {
+    return;
+  }
+
+  setRecommendationStorage(recommendationPlayedKey, "1");
+  removeRecommendationStorage(recommendationPendingKey);
+  pendingRecommendationVideoId = null;
+  document.querySelector(".song-recommendation-popup")?.remove();
+}
+
+async function playRecommendedSong(button, status) {
+  if (
+    getRecommendationStorage(recommendationPlayedKey) === "1" ||
+    pendingRecommendationVideoId ||
+    getRecommendationStorage(recommendationPendingKey)
+  ) {
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = "Searching for the song...";
+  try {
+    const formData = new FormData();
+    formData.set("query", recommendationTheme.song);
+    const apiPrefix = window.MUSICIFY_YOUTUBE_API_PREFIX;
+    const searchResponse = await fetch(`${apiPrefix}/search`, {
+      method: "POST",
+      body: formData,
+    });
+    const results = await searchResponse.json();
+    if (!searchResponse.ok) {
+      throw new Error(results.error || "Could not search for the recommended song.");
+    }
+
+    const song = Array.isArray(results)
+      ? results.find(
+          (result) =>
+            typeof result.videoId === "string" &&
+            result.videoId &&
+            ["video", "song", "music_video"].includes(
+              String(result.kind || result.resultType || "").toLowerCase(),
+            ),
+        ) ||
+        results.find(
+          (result) => typeof result.videoId === "string" && result.videoId,
+        )
+      : null;
+    if (!song) {
+      throw new Error("No playable result was found for the recommended song.");
+    }
+
+    const enqueueRoute = window.incogniMode
+      ? "/enqueue_next_incognito"
+      : "/enqueue_next";
+    const queued = await enqueueSong(song, button, {
+      enqueueUrl: `${apiPrefix}${enqueueRoute}`,
+      acquireUrl: `${apiPrefix}/acquire`,
+      payload: (track) => track,
+      takeoverOwners: ["local", "playlist", "radio"],
+    });
+    if (!queued) {
+      button.disabled = false;
+      status.textContent = "The song wasn't queued. You can try again.";
+      return;
+    }
+
+    pendingRecommendationVideoId = song.videoId;
+    setRecommendationStorage(recommendationPendingKey, song.videoId);
+    setStatusIndicator(button, "idle");
+    button.disabled = true;
+    button.textContent = "Queued — waiting for playback";
+    status.textContent = "This reminder will stop after the song starts playing.";
+    await updateStats();
+  } catch (error) {
+    console.error("Could not queue the recommended song:", error);
+    button.disabled = false;
+    status.textContent = error.message || "Could not play the recommended song.";
+  }
+}
+
+function showSongRecommendation() {
+  if (
+    !recommendationTheme?.song ||
+    getRecommendationStorage(recommendationPlayedKey) === "1"
+  ) {
+    return;
+  }
+
+  const popup = document.createElement("section");
+  popup.className = "song-recommendation-popup";
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-label", "Recommended song of the day");
+
+  const heading = document.createElement("h2");
+  heading.textContent = "Recommended Song of the Day";
+  const songTitle = document.createElement("p");
+  songTitle.textContent = recommendationTheme.song;
+  const playButton = document.createElement("button");
+  playButton.className = "song-recommendation-play";
+  playButton.type = "button";
+  playButton.textContent = "Play song";
+  const dismissButton = document.createElement("button");
+  dismissButton.className = "song-recommendation-dismiss";
+  dismissButton.type = "button";
+  dismissButton.textContent = "Not now";
+  dismissButton.setAttribute("aria-label", "Dismiss song recommendation");
+  const status = document.createElement("p");
+  status.setAttribute("aria-live", "polite");
+  status.hidden = true;
+
+  const pendingId = getRecommendationStorage(recommendationPendingKey);
+  if (pendingId) {
+    pendingRecommendationVideoId = pendingId;
+    playButton.disabled = true;
+    playButton.textContent = "Queued — waiting for playback";
+    status.hidden = false;
+    status.textContent = "This reminder will stop after the song starts playing.";
+  }
+
+  playButton.addEventListener("click", () => {
+    status.hidden = false;
+    playRecommendedSong(playButton, status);
+  });
+  dismissButton.addEventListener("click", () => popup.remove());
+  popup.append(heading, songTitle, playButton, dismissButton, status);
+  document.body.appendChild(popup);
+  updateStats();
+}
+
+function scheduleSongRecommendation() {
+  if (!recommendationTheme?.song) return;
+  window.setTimeout(showSongRecommendation, 3000);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", scheduleSongRecommendation, {
+    once: true,
+  });
+} else {
+  scheduleSongRecommendation();
+}
+
 function addAttributionBadge() {
   if (!document.body || document.getElementById("w")) return;
 
@@ -2247,6 +2447,7 @@ async function updateStats() {
       cachedStatsHash = responseData.stats_hash;
     }
     const data = { ...responseData, ...cachedStatsState };
+    completeSongRecommendationIfPlaying(data);
 
     const elapsed = typeof data.playback_elapsed === "number" ? data.playback_elapsed : null;
     currentPlaybackElapsed =

@@ -57,6 +57,22 @@ def create_app():
     app.config['song_queue'] = deque()
     app.config['current_song'] = None
 
+    @app.context_processor
+    def inject_seasonal_theme():
+        theme = settings.get_active_theme()
+        theme_svg_url = None
+        if theme:
+            theme_svg_url = (
+                url_for("icon_asset", icon_name="favicon")
+                if theme["svg"] == "favicon.svg"
+                else url_for("static", filename=f"themes/{theme['svg']}")
+            )
+        return {
+            "seasonal_theme": theme,
+            "seasonal_theme_svg_url": theme_svg_url,
+            "youtube_api_prefix": url_for("youtube.index").rstrip("/"),
+        }
+
     # Instantiate services
     app.lyrics_service = LyricsService(enabled=settings.DEFAULT_LYRICS_ENABLED)
     app.last_known_title = None
