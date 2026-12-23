@@ -1,9 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
-  <path d="M39 24v111" stroke="#e9e9e9" stroke-width="5" stroke-linecap="round"/>
-  <path d="M44 30h76l-14 18 14 18H44z" fill="#f19a55"/>
-  <path d="M44 48h76v18H44z" fill="#fffaf0"/>
-  <path d="M44 66h76l-14 18 14 18H44z" fill="#4a9b69"/>
-  <circle cx="81" cy="57" r="7" stroke="#3265a8" stroke-width="2"/>
-  <path d="M81 50v14m-7-7h14m-12-5 10 10m0-10L76 62" stroke="#3265a8" stroke-width="1"/>
-  <path d="M28 137h110" stroke="#c6d6ee" stroke-width="5" stroke-linecap="round"/>
+  <defs>
+    <clipPath id="badge">
+      <circle cx="80" cy="82" r="48"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#badge)">
+    <path d="M32 34h96v32H32z" fill="#ff9933"/>
+    <path d="M32 66h96v32H32z" fill="#fff"/>
+    <path d="M32 98h96v32H32z" fill="#138808"/>
+    <circle cx="80" cy="82" r="13" stroke="#000080" stroke-width="2"/>
+    <path d="M68 82 92 82M68.4 78.9 91.6 85.1M69.6 76 90.4 88M70.8 73.8 89.2 90.2M74 71.6 86 92.4M76.9 70.4 83.1 93.6M80 70 80 94M83.1 70.4 76.9 93.6M86 71.6 74 92.4M89.2 73.8 70.8 90.2M90.4 76 69.6 88M91.6 78.9 68.4 85.1" stroke="#000080" stroke-width=".8" stroke-linecap="round"/>
+    <circle cx="80" cy="82" r="1.5" fill="#000080"/>
+  </g>
+  <circle cx="80" cy="82" r="48" stroke="#d7bd75" stroke-width="4"/>
 </svg>

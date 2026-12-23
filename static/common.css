@@ -24,6 +24,7 @@
 }
 
 body {
+  isolation: isolate;
   font-family:
     "Poppins",
     -apple-system,
@@ -33,22 +34,37 @@ body {
     var(--theme-corner-image, none),
     var(--theme-corner-image, none),
     var(--theme-corner-image, none),
-    var(--theme-corner-image, none),
-    var(--theme-pattern-image, none);
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, space;
-  background-position: top left, top right, bottom left, bottom right, center;
+    var(--theme-corner-image, none);
+  background-repeat: no-repeat;
+  background-position:
+    left top 60px,
+    right top 60px,
+    left bottom 150px,
+    right bottom 150px;
   background-size:
     clamp(72px, 12vw, 150px),
     clamp(72px, 12vw, 150px),
     clamp(72px, 12vw, 150px),
-    clamp(72px, 12vw, 150px),
-    280px 280px;
-  background-blend-mode: normal, normal, normal, normal, soft-light;
+    clamp(72px, 12vw, 150px);
   background-attachment: fixed;
   color: #fff;
   overflow-x: hidden;
   height: 100vh;
   transition: opacity 0.3s ease;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 60px 0 150px;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--theme-pattern-image, none);
+  background-repeat: space;
+  background-position: center;
+  background-size: 140px 140px;
+  opacity: 0.48;
+  mix-blend-mode: soft-light;
 }
 
 .song-recommendation-popup {
