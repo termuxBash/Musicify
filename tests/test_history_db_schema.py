@@ -197,6 +197,54 @@ def test_record_played_song_saves_search_artist_and_album_without_lookup(
     assert tuple(song) == ("Believe", "Cher", "Believe")
 
 
+def test_record_played_song_falls_back_when_musicbrainz_is_unavailable(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history_db, "PLAYLIST_DIR", str(tmp_path))
+    history_db.init_db()
+
+    def unavailable(*_args):
+        raise musicbrainz_service.requests.HTTPError("503 Service Unavailable")
+
+    monkeypatch.setattr(
+        musicbrainz_service,
+        "get_recording_metadata",
+        unavailable,
+    )
+    song = {
+        "title": "Cher - Believe",
+        "videoId": "nZXRV4MezEw",
+        "record_history": True,
+    }
+
+    history_db.record_played_song(song)
+
+    with history_db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT track_name, artist_name, album_name FROM songs WHERE youtube_id = ?",
+            ("nZXRV4MezEw",),
+        ).fetchone()
+    assert tuple(row) == ("Believe", "Cher", "Unknown Album")
+
+    monkeypatch.setattr(
+        musicbrainz_service,
+        "get_recording_metadata",
+        lambda *_args: {
+            "track_name": "Believe",
+            "artist_name": "Cher",
+            "album_name": "Believe",
+        },
+    )
+    history_db.record_played_song(song)
+
+    with history_db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT artist_name, album_name FROM songs WHERE youtube_id = ?",
+            ("nZXRV4MezEw",),
+        ).fetchone()
+    assert tuple(row) == ("Cher", "Believe")
+
+
 def test_local_song_merges_with_youtube_song_and_keeps_local_path(
     tmp_path, monkeypatch
 ):

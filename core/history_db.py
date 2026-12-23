@@ -564,8 +564,16 @@ def upsert_song(video_id, title, track_name=None, artist_name=None, album_name=N
                     youtube_title = COALESCE(NULLIF(?, ''), youtube_title),
                     local_path = COALESCE(?, local_path),
                     track_name = COALESCE(NULLIF(?, ''), track_name),
-                    artist_name = COALESCE(?, artist_name),
-                    album_name = COALESCE(?, album_name),
+                    artist_name = CASE
+                        WHEN artist_name IS NULL OR artist_name = 'Unknown Artist'
+                        THEN COALESCE(?, artist_name)
+                        ELSE artist_name
+                    END,
+                    album_name = CASE
+                        WHEN album_name IS NULL OR album_name = 'Unknown Album'
+                        THEN COALESCE(?, album_name)
+                        ELSE album_name
+                    END,
                     duration_ms = COALESCE(NULLIF(?, 0), duration_ms),
                     listeners = COALESCE(?, listeners),
                     tags = CASE WHEN ? <> '[]' THEN ? ELSE tags END
@@ -785,6 +793,13 @@ def record_played_song(song, table_name=None):
     album_name = _metadata_name(song.get("album_name") or song.get("album"))
     supplied_track_name = _metadata_name(song.get("track_name"))
     track_name = supplied_track_name or title
+    title_artist = None
+    title_track = None
+    if " - " in title:
+        possible_artist, possible_track = title.split(" - ", 1)
+        if possible_artist.strip() and possible_track.strip():
+            title_artist = possible_artist.strip()
+            title_track = possible_track.strip()
     metadata = {}
     if not artist_name or not album_name:
         from services.musicbrainz_service import get_recording_metadata
@@ -797,12 +812,19 @@ def record_played_song(song, table_name=None):
                 error,
             )
 
+    resolved_track_name = (
+        supplied_track_name or metadata.get("track_name") or title_track or track_name
+    )
+    resolved_artist_name = (
+        artist_name or metadata.get("artist_name") or title_artist or "Unknown Artist"
+    )
+    resolved_album_name = album_name or metadata.get("album_name") or "Unknown Album"
     song_pk = upsert_song(
         video_id,
         title,
-        track_name=supplied_track_name or metadata.get("track_name") or track_name,
-        artist_name=artist_name or metadata.get("artist_name"),
-        album_name=album_name or metadata.get("album_name"),
+        track_name=resolved_track_name,
+        artist_name=resolved_artist_name,
+        album_name=resolved_album_name,
         duration_ms=metadata.get("duration_ms") or song.get("duration_ms"),
         listeners=metadata.get("listeners"),
         tags=metadata.get("tags"),

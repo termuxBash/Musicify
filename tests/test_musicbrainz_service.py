@@ -1,3 +1,7 @@
+from types import SimpleNamespace
+
+import requests
+
 from services import musicbrainz_service
 
 
@@ -86,6 +90,31 @@ def test_search_recordings_uses_musicbrainz_query_and_parses_metadata(monkeypatc
         "duration_ms": 238000,
         "tags": ["pop"],
     }]
+
+
+def test_search_recordings_retries_temporary_musicbrainz_errors(monkeypatch):
+    calls = []
+
+    class UnavailableResponse:
+        def raise_for_status(self):
+            raise requests.HTTPError(
+                "503 Service Unavailable",
+                response=SimpleNamespace(status_code=503),
+            )
+
+    def fake_get(*_args, **_kwargs):
+        calls.append(True)
+        if len(calls) == 1:
+            return UnavailableResponse()
+        return FakeResponse({"recordings": [_recording("recording-id", "Believe")]})
+
+    monkeypatch.setattr(musicbrainz_service.requests, "get", fake_get)
+    monkeypatch.setattr(musicbrainz_service.time, "sleep", lambda _delay: None)
+
+    result = musicbrainz_service.search_recordings("Believe", artist="Cher")
+
+    assert len(calls) == 2
+    assert result[0]["artist_name"] == "Cher"
 
 
 def test_recommendations_return_other_recordings_by_seed_artist(monkeypatch):

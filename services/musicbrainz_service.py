@@ -15,6 +15,8 @@ MUSICBRAINZ_USER_AGENT = (
     "Musicify/1.0 (https://github.com/termuxBash/Musicify)"
 )
 _REQUEST_INTERVAL_SECONDS = 1.0
+_MAX_REQUEST_ATTEMPTS = 3
+_RETRY_BACKOFF_SECONDS = 0.5
 _request_lock = threading.Lock()
 _last_request_at = 0.0
 
@@ -39,32 +41,47 @@ def _query_for_recording(track, artist=None):
 
 def _request_recordings(query, limit, includes):
     global _last_request_at
-    with _request_lock:
-        delay = _REQUEST_INTERVAL_SECONDS - (time.monotonic() - _last_request_at)
-        if delay > 0:
-            time.sleep(delay)
-        _last_request_at = time.monotonic()
-        response = requests.get(
-            MUSICBRAINZ_RECORDING_URL,
-            params={
-                "query": query,
-                "inc": includes,
-                "fmt": "json",
-                "limit": min(max(int(limit), 1), 100),
-            },
-            headers={"User-Agent": MUSICBRAINZ_USER_AGENT},
-            timeout=10,
-        )
-    response.raise_for_status()
-    data = response.json()
-    recordings = data.get("recordings", []) if isinstance(data, dict) else []
-    if not isinstance(recordings, list):
-        return []
-    return [
-        recording
-        for recording in recordings
-        if isinstance(recording, dict) and recording.get("title")
-    ]
+    for attempt in range(_MAX_REQUEST_ATTEMPTS):
+        try:
+            with _request_lock:
+                delay = _REQUEST_INTERVAL_SECONDS - (
+                    time.monotonic() - _last_request_at
+                )
+                if delay > 0:
+                    time.sleep(delay)
+                _last_request_at = time.monotonic()
+                response = requests.get(
+                    MUSICBRAINZ_RECORDING_URL,
+                    params={
+                        "query": query,
+                        "inc": includes,
+                        "fmt": "json",
+                        "limit": min(max(int(limit), 1), 100),
+                    },
+                    headers={"User-Agent": MUSICBRAINZ_USER_AGENT},
+                    timeout=10,
+                )
+            response.raise_for_status()
+            data = response.json()
+            recordings = data.get("recordings", []) if isinstance(data, dict) else []
+            if not isinstance(recordings, list):
+                return []
+            return [
+                recording
+                for recording in recordings
+                if isinstance(recording, dict) and recording.get("title")
+            ]
+        except requests.RequestException as error:
+            response = getattr(error, "response", None)
+            status_code = getattr(response, "status_code", None)
+            retryable = (
+                not isinstance(error, requests.HTTPError)
+                or status_code == 429
+                or (status_code is not None and status_code >= 500)
+            )
+            if not retryable or attempt == _MAX_REQUEST_ATTEMPTS - 1:
+                raise
+            time.sleep(_RETRY_BACKOFF_SECONDS * (2 ** attempt))
 
 
 def _normalize_recording(recording):
