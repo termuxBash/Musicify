@@ -252,6 +252,12 @@ def test_decoder_falls_back_when_cache_file_is_missing(monkeypatch, tmp_path):
 
 def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
     cached_song = tmp_path / "timestamp-Cached track.webm"
+    monkeypatch.setattr(
+        "services.yt_service.YTService.resolve_combined_stream_info",
+        lambda _url: (_ for _ in ()).throw(
+            AssertionError("precache should not resolve a video stream")
+        ),
+    )
 
     def fake_run(command, **kwargs):
         cached_song.write_bytes(b"cached")
@@ -283,6 +289,12 @@ def test_precache_song_uses_path_glob_for_cache_files(monkeypatch, tmp_path):
 def test_precache_song_reuses_existing_video_id(monkeypatch, tmp_path):
     cached_song = tmp_path / "1700000000__abcdefghijk__Cached track.webm"
     cached_song.write_bytes(b"cached")
+    monkeypatch.setattr(
+        "services.yt_service.YTService.resolve_combined_stream_info",
+        lambda _url: (_ for _ in ()).throw(
+            AssertionError("cache reuse should not resolve a video stream")
+        ),
+    )
     monkeypatch.setattr(
         "services.ffmpeg_service.subprocess.run",
         lambda *args, **kwargs: (_ for _ in ()).throw(

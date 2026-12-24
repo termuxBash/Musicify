@@ -89,9 +89,8 @@
 <div class="now-playing-video-popover" id="nowPlayingVideoPopover" popover="manual">
     <button class="now-playing-video-close" type="button" onclick="closeNowPlayingVideo()"
             aria-label="Close video">&times;</button>
-    <iframe id="nowPlayingModalVideo" title="Now playing video"
-            allow="autoplay; encrypted-media; picture-in-picture; web-share"
-            allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <video id="nowPlayingModalVideo" controls playsinline preload="none"
+           aria-label="Now playing video"></video>
 </div>
 
 <div class="playlist-modal lyrics-search-modal" id="nowPlayingLyricsSearchModal"

@@ -1055,6 +1055,43 @@ def auto_pick():
     })
 
 
+@youtube_bp.route("/video_stream", methods=["POST"])
+def video_stream():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid video stream request"}), 400
+
+    video_id = data.get("videoId")
+    if not isinstance(video_id, str) or not _VIDEO_ID_RE.fullmatch(video_id):
+        return jsonify({"error": "Invalid YouTube video ID"}), 400
+
+    player = current_app.player
+    with player.lock:
+        song = player.current_song
+        if not isinstance(song, dict) or song.get("videoId") != video_id:
+            return jsonify({"error": "Video is not currently playing"}), 409
+        video_url = song.get("video_url")
+
+    if not isinstance(video_url, str) or not video_url:
+        watch_url = f"https://www.youtube.com/watch?v={video_id}"
+        try:
+            video_info = YTService.resolve_combined_stream_info(watch_url)
+        except Exception as error:
+            logger.warning("Could not resolve video stream for %s: %s", video_id, error)
+            return jsonify({"error": "Could not resolve the current video"}), 502
+
+        video_url = video_info.get("url")
+        if not isinstance(video_url, str) or not video_url:
+            return jsonify({"error": "YouTube did not provide a video stream"}), 502
+
+        with player.lock:
+            if player.current_song is not song:
+                return jsonify({"error": "Playback changed while resolving video"}), 409
+            song["video_url"] = video_url
+
+    return jsonify({"video_url": video_url})
+
+
 @youtube_bp.route("/acquire", methods=["POST"])
 def acquire():
 

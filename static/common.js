@@ -1059,41 +1059,134 @@ function openNowPlaying() {
   setupNowPlayingSwipe();
 }
 
+let nowPlayingVideoUrl = "";
 let nowPlayingVideoId = "";
 let currentNowPlayingTrackKey = "";
+let nowPlayingVideoTrackKey = "";
+let nowPlayingVideoLoadingKey = "";
 let currentPlaybackElapsed = 0;
+let nowPlayingVideoRequest = 0;
 
-function playNowPlayingVideo() {
-  const frame = document.getElementById("nowPlayingModalVideo");
-  const popover = document.getElementById("nowPlayingVideoPopover");
-  const videoId = nowPlayingVideoId;
+function seekVideoToPlaybackPosition(video, elapsed) {
+  const duration = video.duration;
   if (
-    !frame ||
-    !popover ||
-    !/^[A-Za-z0-9_-]{11}$/.test(videoId)
+    !Number.isFinite(elapsed) ||
+    elapsed <= 0 ||
+    !Number.isFinite(duration) ||
+    duration <= 0
   ) {
     return;
   }
 
-  const embedUrl = new URL(
-    `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`,
-  );
-  embedUrl.searchParams.set("rel", "0");
-  embedUrl.searchParams.set("controls", "1");
-  embedUrl.searchParams.set("modestbranding", "1");
-  embedUrl.searchParams.set("autoplay", "1");
-  frame.src = embedUrl.toString();
+  try {
+    video.currentTime = Math.min(elapsed, Math.max(0, duration - 0.1));
+  } catch (error) {
+    console.debug("Could not seek video to the current playback position:", error);
+  }
+}
 
-  if (typeof popover.showPopover === "function") {
-    if (!popover.matches(":popover-open")) popover.showPopover();
-  } else {
-    document.body.appendChild(popover);
-    popover.classList.add("is-open");
+async function playNowPlayingVideo() {
+  const video = document.getElementById("nowPlayingModalVideo");
+  const popover = document.getElementById("nowPlayingVideoPopover");
+  const thumbButton = document.getElementById("nowPlayingModalThumbButton");
+  const videoId = nowPlayingVideoId;
+  const trackKey = currentNowPlayingTrackKey;
+  if (
+    !video ||
+    !popover ||
+    !thumbButton ||
+    !videoId ||
+    nowPlayingVideoLoadingKey === trackKey
+  ) {
+    return;
+  }
+
+  const requestId = ++nowPlayingVideoRequest;
+  nowPlayingVideoLoadingKey = trackKey;
+  thumbButton.disabled = true;
+  thumbButton.title = "Loading video stream";
+  try {
+    if (!nowPlayingVideoUrl) {
+      const response = await fetch("/youtube/video_stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.video_url) {
+        throw new Error(result.error || "Could not resolve the current video");
+      }
+      if (
+        requestId !== nowPlayingVideoRequest ||
+        trackKey !== currentNowPlayingTrackKey
+      ) {
+        return;
+      }
+      nowPlayingVideoUrl = result.video_url;
+    }
+
+    if (
+      requestId !== nowPlayingVideoRequest ||
+      trackKey !== currentNowPlayingTrackKey
+    ) {
+      return;
+    }
+
+    const elapsedAtClick = currentPlaybackElapsed;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    nowPlayingVideoTrackKey = trackKey;
+    video.src = nowPlayingVideoUrl;
+    if (elapsedAtClick > 0) {
+      video.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (requestId === nowPlayingVideoRequest) {
+            seekVideoToPlaybackPosition(video, elapsedAtClick);
+          }
+        },
+        { once: true },
+      );
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        seekVideoToPlaybackPosition(video, elapsedAtClick);
+      }
+    }
+    if (typeof popover.showPopover === "function") {
+      if (!popover.matches(":popover-open")) popover.showPopover();
+    } else {
+      document.body.appendChild(popover);
+      popover.classList.add("is-open");
+    }
+    video.play().catch((error) => {
+      console.error("Could not play the now-playing video:", error);
+      showPopup("Could not play this video.");
+    });
+  } catch (error) {
+    if (requestId === nowPlayingVideoRequest) {
+      console.error("Could not load the now-playing video:", error);
+      showPopup("Could not load this video.");
+    }
+  } finally {
+    if (nowPlayingVideoLoadingKey === trackKey) {
+      nowPlayingVideoLoadingKey = "";
+      if (trackKey === currentNowPlayingTrackKey) {
+        thumbButton.disabled = !nowPlayingVideoId;
+        thumbButton.title = nowPlayingVideoUrl
+          ? "Play current track video"
+          : "Load current track video";
+      }
+    }
   }
 }
 
 function resetNowPlayingVideoSource() {
-  document.getElementById("nowPlayingModalVideo")?.removeAttribute("src");
+  const video = document.getElementById("nowPlayingModalVideo");
+  nowPlayingVideoRequest += 1;
+  video?.pause();
+  video?.removeAttribute("src");
+  video?.load();
+  nowPlayingVideoTrackKey = "";
 }
 
 function closeNowPlayingVideo() {
@@ -2489,6 +2582,7 @@ async function updateStats() {
       }
       currentNowPlayingTrackKey = videoKey;
       nowPlayingVideoId = data.now_playing.videoId || "";
+      nowPlayingVideoUrl = data.now_playing.video_url || "";
       if (
         videoPopoverOpen &&
         trackChanged &&
@@ -2497,12 +2591,13 @@ async function updateStats() {
         playNowPlayingVideo();
       }
       if (modalThumbButton) {
-        modalThumbButton.disabled = !/^[A-Za-z0-9_-]{11}$/.test(
-          nowPlayingVideoId,
-        );
-        modalThumbButton.title = nowPlayingVideoId
+        modalThumbButton.disabled =
+          !nowPlayingVideoId || nowPlayingVideoLoadingKey === videoKey;
+        modalThumbButton.title = nowPlayingVideoUrl
           ? "Play current track video"
-          : "Video is not available";
+          : nowPlayingVideoId
+            ? "Load current track video"
+            : "Video is not available";
       }
       const thumbnail = data.now_playing.thumbnail || "/icons/music-note.svg";
       const modalThumbnail =
@@ -2551,6 +2646,7 @@ async function updateStats() {
         modalStatusEl.textContent = playbackStatus;
       }
     } else {
+      nowPlayingVideoUrl = "";
       nowPlayingVideoId = "";
       currentNowPlayingTrackKey = "";
       closeNowPlayingVideo();
