@@ -97,24 +97,6 @@ class YTService:
     def resolve_stream(youtube_url):
         return YTService.resolve_stream_info(youtube_url)["url"]
 
-    def resolve_combined_stream_info(youtube_url):
-        with YoutubeDL({
-            "format": "best[acodec!=none][vcodec!=none]",
-            "quiet": True,
-            "nocheckcertificate": True,
-            "remote_components": ["ejs:github"],
-            **_youtube_extractor_args(),
-        }) as ydl:
-            info = ydl.extract_info(youtube_url, download=False)
-
-        stream_url = info.get("url")
-        if not isinstance(stream_url, str) or not stream_url:
-            raise ValueError("YouTube did not provide a combined audio/video stream URL")
-        return {
-            "url": stream_url,
-            "http_headers": info.get("http_headers", {}),
-        }
-
     def get_youtube_id_metadata(video_id="", playlist_id=""):
         """Fetch display metadata for direct YouTube video and playlist IDs."""
         results = []

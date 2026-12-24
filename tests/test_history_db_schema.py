@@ -226,6 +226,18 @@ def test_record_played_song_falls_back_when_musicbrainz_is_unavailable(
         ).fetchone()
     assert tuple(row) == ("Believe", "Cher", "Unknown Album")
 
+    history_db.record_played_song({
+        **song,
+        "title": "Uncredited Track",
+        "videoId": "J---aiyznGQ",
+    })
+    with history_db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT artist_name, album_name FROM songs WHERE youtube_id = ?",
+            ("J---aiyznGQ",),
+        ).fetchone()
+    assert tuple(row) == ("Unknown Artist", "Unknown Album")
+
     monkeypatch.setattr(
         musicbrainz_service,
         "get_recording_metadata",

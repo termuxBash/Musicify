@@ -10,35 +10,6 @@ from core import history_db
 from services import yt_service
 
 
-def test_resolve_combined_stream_info_selects_a_muxed_format(monkeypatch):
-    class FakeYoutubeDL:
-        def __init__(self, options):
-            assert options["format"] == "best[acodec!=none][vcodec!=none]"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def extract_info(self, url, download):
-            assert url == "https://www.youtube.com/watch?v=abcdefghijk"
-            assert download is False
-            return {
-                "url": "https://rr.example/combined",
-                "http_headers": {"User-Agent": "test-agent"},
-            }
-
-    monkeypatch.setattr(yt_service, "YoutubeDL", FakeYoutubeDL)
-
-    assert yt_service.YTService.resolve_combined_stream_info(
-        "https://www.youtube.com/watch?v=abcdefghijk"
-    ) == {
-        "url": "https://rr.example/combined",
-        "http_headers": {"User-Agent": "test-agent"},
-    }
-
-
 def test_resolve_stream_info_does_not_resolve_video_url(monkeypatch):
     formats = []
 
@@ -75,40 +46,6 @@ def test_resolve_stream_info_does_not_resolve_video_url(monkeypatch):
         "http_headers": {"User-Agent": "test-agent"},
     }
     assert formats == ["wa[ext=m4a]/ba[ext=m4a]"]
-
-
-def test_video_stream_resolves_lazily_and_caches_for_current_song(monkeypatch):
-    from threading import RLock
-
-    app = Flask(__name__)
-    app.player = SimpleNamespace(
-        lock=RLock(),
-        current_song={"videoId": "abcdefghijk", "title": "Current song"},
-    )
-    resolve = Mock(return_value={"url": "https://rr.example/combined"})
-    monkeypatch.setattr(
-        routes.YTService,
-        "resolve_combined_stream_info",
-        resolve,
-    )
-    app.register_blueprint(routes.youtube_bp, url_prefix="/youtube")
-    client = app.test_client()
-
-    first_response = client.post(
-        "/youtube/video_stream",
-        json={"videoId": "abcdefghijk"},
-    )
-    second_response = client.post(
-        "/youtube/video_stream",
-        json={"videoId": "abcdefghijk"},
-    )
-
-    assert first_response.status_code == 200
-    assert first_response.json == {"video_url": "https://rr.example/combined"}
-    assert second_response.status_code == 200
-    assert second_response.json == first_response.json
-    assert resolve.call_count == 1
-    assert app.player.current_song["video_url"] == "https://rr.example/combined"
 
 
 def test_index_renders_requested_search_query():
