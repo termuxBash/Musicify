@@ -223,13 +223,6 @@ nav {
   left: 0;
 }
 
-.drawer-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
 .overlay {
   position: fixed;
   top: 0;
@@ -367,11 +360,6 @@ nav {
     transform 0.15s ease;
 }
 
-.queue-item p {
-  flex: 1;
-  min-width: 0;
-}
-
 .queue-item-wrapper.dragging .queue-item {
   box-shadow: 0 12px 25px #0006;
 }
@@ -441,6 +429,8 @@ nav {
 }
 
 .queue-item p {
+  flex: 1;
+  min-width: 0;
   font-size: 0.75rem;
   white-space: normal;
 }
@@ -463,11 +453,6 @@ nav {
   flex-direction: column;
   gap: 8px;
   padding-top: 10px;
-}
-
-.settings-popup-container {
-  position: relative;
-  width: 100%;
 }
 
 .side-panel-switch-row {
@@ -726,8 +711,7 @@ nav {
   cursor: default;
 }
 
-.radio-search button,
-.radio-reconnect-btn {
+.radio-search button {
   border: 0;
   border-radius: 10px;
   padding: 10px 18px;
@@ -851,8 +835,7 @@ nav {
   font-size: 1.05rem;
 }
 
-#radioSearchStatus,
-.radio-error {
+#radioSearchStatus {
   color: #f99;
   font-size: 0.82rem;
 }
@@ -1252,14 +1235,6 @@ nav {
 .danger-section {
   border-color: rgba(239, 68, 68, 0.2);
   background: rgba(239, 68, 68, 0.04);
-}
-
-.danger-title {
-  color: #f87171;
-}
-
-.shutdown-row {
-  flex-wrap: wrap;
 }
 
 .settings-action-btn {
@@ -1748,12 +1723,9 @@ body.center-player-page .main.shift {
 }
 
 .song-of-day-description {
+  margin: 0 0 12px;
   color: #aaa;
   font-size: 0.85rem;
-}
-
-.song-of-day-description {
-  margin: 0 0 12px;
 }
 
 .song-of-day-grid {
@@ -2154,7 +2126,6 @@ body.center-player-page .main.shift {
 /* ==========================================================================
    6. BUTTONS & INTERACTION CONTROLS
    ========================================================================== */
-.add-btn,
 .btn {
   width: 100%;
   background: #333;
@@ -2167,12 +2138,7 @@ body.center-player-page .main.shift {
   transition: background 0.25s;
 }
 
-.add-btn:hover,
 .btn:hover {
-  background: var(--spotify-green);
-}
-
-.add-btn.queued {
   background: var(--spotify-green);
 }
 
@@ -2253,7 +2219,6 @@ body.center-player-page .main.shift {
   margin-top: 8px;
 }
 
-.card-actions .add-btn,
 .card-actions .btn,
 .card-actions .playlist-btn {
   width: auto;
@@ -2390,19 +2355,6 @@ body.center-player-page .main.shift {
   margin-bottom: 12px;
 }
 
-.ai-recommendation {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid #333;
-}
-
-.ai-recommendation span {
-  color: #777;
-  white-space: nowrap;
-}
-
 .playlist-modal-card h4 {
   margin-bottom: 8px;
 }
@@ -2413,7 +2365,6 @@ body.center-player-page .main.shift {
   margin-bottom: 12px;
 }
 
-.playlist-select,
 .playlist-combo-input {
   width: 100%;
   background: var(--card-bg);

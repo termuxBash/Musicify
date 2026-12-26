@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
-  <defs>
-    <clipPath id="badge">
-      <circle cx="80" cy="82" r="48"/>
-    </clipPath>
-  </defs>
-  <g clip-path="url(#badge)">
-    <path d="M32 34h96v32H32z" fill="#ff9933"/>
-    <path d="M32 66h96v32H32z" fill="#fff"/>
-    <path d="M32 98h96v32H32z" fill="#138808"/>
-    <circle cx="80" cy="82" r="13" stroke="#000080" stroke-width="2"/>
-    <path d="M68 82 92 82M68.4 78.9 91.6 85.1M69.6 76 90.4 88M70.8 73.8 89.2 90.2M74 71.6 86 92.4M76.9 70.4 83.1 93.6M80 70 80 94M83.1 70.4 76.9 93.6M86 71.6 74 92.4M89.2 73.8 70.8 90.2M90.4 76 69.6 88M91.6 78.9 68.4 85.1" stroke="#000080" stroke-width=".8" stroke-linecap="round"/>
-    <circle cx="80" cy="82" r="1.5" fill="#000080"/>
-  </g>
-  <circle cx="80" cy="82" r="48" stroke="#d7bd75" stroke-width="4"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none"><defs><clipPath id="badge"><circle cx="80" cy="82" r="48"/></clipPath></defs><g clip-path="url(#badge)"><path d="M32 34h96v32H32z" fill="#f93"/><path d="M32 66h96v32H32z" fill="#fff"/><path d="M32 98h96v32H32z" fill="#138808"/><circle cx="80" cy="82" r="13" stroke="#000080" stroke-width="2"/><path d="M68 82h24M68.4 78.9 91.6 85.1M69.6 76 90.4 88M70.8 73.8 89.2 90.2M74 71.6 86 92.4M76.9 70.4 83.1 93.6M80 70v24m3.1-23.6-6.2 23.2M86 71.6 74 92.4M89.2 73.8 70.8 90.2M90.4 76 69.6 88M91.6 78.9 68.4 85.1" stroke="#000080" stroke-width=".8" stroke-linecap="round"/><circle cx="80" cy="82" r="1.5" fill="#000080"/></g><circle cx="80" cy="82" r="48" stroke="#d7bd75" stroke-width="4"/></svg>
